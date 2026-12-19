@@ -23,6 +23,7 @@ import {
 import { buildInsight } from './insights.js';
 
 const HOUR_SECONDS = 3600;
+const HOUR_MS = HOUR_SECONDS * 1000;
 const RANK_SCALE = 49; // rank 1 → 1.0, rank 50 → 0.0
 const GROWTH_LOOKBACK = 6;
 const MAX_SERIES_POINTS = 24;
@@ -40,6 +41,21 @@ export function computeGrowth(series) {
   const earlier = series[earlierIndex];
   if (latest.count == null || earlier.count == null || earlier.count <= 0) return null;
   return Math.round(((latest.count - earlier.count) / earlier.count) * 100);
+}
+
+/**
+ * Real elapsed hours between the two series points computeGrowth compares.
+ * Derived from timestamps (not the point count) so the "较 N 小时前" copy
+ * stays honest when snapshots are missed. Null when not computable.
+ */
+export function computeGrowthWindowHours(series) {
+  if (!series || series.length < 2) return null;
+  const earlierIndex = Math.max(0, series.length - 1 - GROWTH_LOOKBACK);
+  if (earlierIndex === series.length - 1) return null;
+  const earlier = Date.parse(series[earlierIndex].t);
+  const latest = Date.parse(series[series.length - 1].t);
+  if (!Number.isFinite(earlier) || !Number.isFinite(latest) || latest <= earlier) return null;
+  return Math.max(1, Math.round((latest - earlier) / HOUR_MS));
 }
 
 /** previous rank - current rank from the trend's own series; 0 when new. */
@@ -96,18 +112,34 @@ export function computeHeat({ sourceRank, mentions, growthPct, regions, maxCount
 /* Entry → contract trend object                                       */
 /* ------------------------------------------------------------------ */
 
+/** FNV-1a 32-bit hash, base36 — short deterministic suffix for id collisions. */
+function fnv1aHash(str) {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < str.length; i += 1) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(36).padStart(7, '0');
+}
+
 function assignIds(entries) {
-  const used = new Set();
+  // Group by base slug. When distinct keys share a slug (e.g. "A&B" vs
+  // "A-B"), give every member a key-derived suffix so ids stay stable no
+  // matter which regions succeeded or how trends were ordered on input.
+  const groups = new Map();
   for (const entry of entries) {
     const base = makeTrendId(entry.key);
-    let id = base;
-    let n = 2;
-    while (used.has(id)) {
-      id = `${base}-${n}`;
-      n += 1;
+    if (!groups.has(base)) groups.set(base, []);
+    groups.get(base).push(entry);
+  }
+  for (const [base, group] of groups) {
+    if (group.length === 1) {
+      group[0].id = base;
+      continue;
     }
-    used.add(id);
-    entry.id = id;
+    for (const entry of group) {
+      entry.id = `${base}-${fnv1aHash(entry.key)}`;
+    }
   }
 }
 
@@ -163,7 +195,7 @@ function finalizeEntries(entries, { global }) {
       name: entry.name,
       categoryKey: entry.categoryKey,
       stats,
-      seriesLength: entry.series.length,
+      windowHours: computeGrowthWindowHours(entry.series),
     });
     return {
       id: entry.id,
@@ -482,9 +514,12 @@ export function buildGlobalBoard(regionResults) {
 /**
  * @param {Array<{region: object, snapshots: Array}>} regionResults — one per
  *   source region (failed regions have an empty snapshots array).
+ * @param {object} [supplements] — optional supplementary sources.
+ * @param {Record<string, Map<string, number>>} [supplements.getdaytrends] —
+ *   per region id, a Map of normalized trend name → 24h tweet volume.
  * @returns {{ boards: Record<string, object>, dataTimestamp: string|null }}
  */
-export function buildBoards(regionResults) {
+export function buildBoards(regionResults, supplements = {}) {
   const byId = new Map((regionResults || []).map((r) => [r.region.id, r]));
   const active = REGIONS.map((region) => byId.get(region.id)).filter(
     (r) => r && r.snapshots && r.snapshots.length,
@@ -499,6 +534,17 @@ export function buildBoards(regionResults) {
     boards[region.id] = buildRegionalBoard(region, r?.snapshots || []);
   }
 
+  const gdtMaps = supplements?.getdaytrends || {};
+  const worldwideMap = gdtMaps.worldwide || null;
+  for (const [boardId, board] of Object.entries(boards)) {
+    // Volume enrichment happens after heat/sharePct are computed, so those
+    // stay pure trends24.in 口径; only a null 讨论量 gets filled from
+    // getdaytrends (24h tweet volume), always labeled via volumeSource.
+    const volumeMap =
+      boardId === 'global' ? worldwideMap : gdtMaps[boardId] || worldwideMap;
+    enrichWithVolumes(board, volumeMap, boardId === 'global' ? gdtMaps : null);
+  }
+
   let dataTimestamp = null;
   for (const r of active) {
     const latest = r.snapshots[r.snapshots.length - 1];
@@ -506,4 +552,29 @@ export function buildBoards(regionResults) {
     if (!dataTimestamp || iso > dataTimestamp) dataTimestamp = iso;
   }
   return { boards, dataTimestamp };
+}
+
+/**
+ * Fill missing 讨论量 from a getdaytrends volume map and stamp the口径.
+ * `fallbackMapsByRegion` (global board only) lets a trend fall back to its
+ * primary region's getdaytrends page when it is not on the worldwide page.
+ */
+function enrichWithVolumes(board, volumeMap, fallbackMapsByRegion) {
+  for (const trend of board.trends || []) {
+    if (trend.stats.mentions != null) {
+      trend.stats.volumeSource = 'trends24';
+      continue;
+    }
+    const key = normalizeKey(trend.name);
+    let volume = volumeMap?.get(key) ?? null;
+    if (volume == null && fallbackMapsByRegion && trend.primaryRegion) {
+      volume = fallbackMapsByRegion[trend.primaryRegion]?.get(key) ?? null;
+    }
+    if (volume != null) {
+      trend.stats.mentions = volume;
+      trend.stats.volumeSource = 'getdaytrends';
+    } else {
+      trend.stats.volumeSource = null;
+    }
+  }
 }

@@ -33,9 +33,21 @@ npm start
 环境要求：Node.js 20+。生产依赖：`express` + `compression`。
 
 ```bash
-npm test          # 49 个后端测试（解析、分类、榜单、缓存/回退）
+npm test          # 后端 + 前端纯逻辑测试（解析、分类、榜单、缓存/回退、HTTP 路由、选题包）
 npm run verify    # 自动启停服务并打印 live 摘要
 ```
+
+## 环境变量
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `PORT` | `4317` | 监听端口 |
+| `HOST` | `127.0.0.1` | 监听地址（部署时可用 `0.0.0.0`） |
+| `TOPIC_RADAR_DATA_DIR` | `./data` | 快照目录（测试用） |
+| `TOPIC_RADAR_SNAPSHOT_PATH` | `$DATA_DIR/snapshot.json` | 快照文件路径（测试用） |
+| `TOPIC_RADAR_REFRESH_COOLDOWN_SECONDS` | `15` | 强制刷新（`?refresh=1`）按客户端的最小间隔，`0` 关闭 |
+
+CI 在每次 push / PR 上自动跑 `npm test`（Node 20 与 22，见 `.github/workflows/ci.yml`）。
 
 ## 它做了什么
 
@@ -49,14 +61,16 @@ npm run verify    # 自动启停服务并打印 live 摘要
 
 | 来源 | 用途 | 说明 |
 | --- | --- | --- |
-| `https://trends24.in/` | 实时趋势样本 | 抓取 5 个地区页面，解析 24 帧 × 50 条；不抓推文正文。 |
+| `https://trends24.in/` | 实时趋势样本（主源） | 抓取 5 个地区页面，解析 24 帧 × 50 条；不抓推文正文。 |
+| `https://getdaytrends.com/` | 讨论量补充 | trends24 的推文计数大量为空；getdaytrends 提供「当前在榜趋势的 24 小时推文量」（同样覆盖 5 个地区）。只在 trends24 计数缺失时补齐 `stats.mentions`，并在 `stats.volumeSource` 标明口径（`trends24` 单帧 / `getdaytrends` 24h 累计）；热度与声量份额仍按 trends24 口径计算，不混算。补充源失败不影响看板。 |
+| `https://www.globaltrendradar.com/` | 信号源目录 | 一个按地区分组整理 82 项公开数据入口（YouTube、TikTok、Reddit、微博、GitHub Trending 等）的导航站。用它驱动「数据口径」弹窗里的候选信号源目录；**不是**趋势数据源，不参与任何数字计算。 |
 | `https://brand24.com/twitter-monitoring/` | 监测指标框架 | 抓取页面公开的指标名称、营销基准（25,000,000+ 信源、867M 帖/日、4,000+ 品牌、12+ 过滤器、30 天历史）与功能描述；**不是** Brand24 实时提及 API。 |
 
 明确未接入：YouTube、TikTok、Reddit、小红书、抖音、X 账号级数据、推文正文、点赞/转发/评论拆分、估算触达、Influencer 排行。
 
 数据诚实性约定：
 
-- trends24 的 `data-count` 大量为空；空值保持 `null`，界面显示「未计数」，不补零、不估算。
+- trends24 的 `data-count` 大量为空；空值优先保持 `null`（界面显示「未计数」），只有 getdaytrends 提供该趋势的 24h 推文量时才补齐，并在详情里标注口径来源；不补零、不估算。
 - 情绪是趋势名称的中英日关键词词典粗分类，属于弱信号；不是 Brand24 的情绪引擎。
 - 选题角度与「为什么值得做」由真实统计量 + 规则模板生成，不调用外部大模型，不编造推文或事件细节。
 - 分类是关键词规则，长尾趋势可能落在「其他」。
@@ -69,7 +83,7 @@ npm run verify    # 自动启停服务并打印 live 摘要
 - 我的定位：四个默认定位 + 可添加自定义定位；切换后「贴合定位」视图即时重排。
 - 对标账号：仅作语气参考，不抓取账号内容。
 - 这次要出：6 小号帖 / 1 大号长文 / 1 视频。
-- 信号源卡片：X 与 Brand24 为已接入；YouTube、TikTok、Reddit、小红书、抖音显示「未接」。
+- 信号源卡片：X 与 Brand24 已接入，GetDayTrends（讨论量补充）与 GlobalTrendRadar（候选信号源目录）为补充源；YouTube、TikTok、Reddit、小红书、抖音显示「未接」。
 - 话题热度榜：全部 / 贴合定位 / 还在涨 / 适合视频 / 简单可做 / 没做过的；可按全球、美国、英国、日本、印度切换。
 - 话题详情：为什么值得做、讨论量/声量份额/峰值排名/跨区覆盖、Brand24 信号台（讨论热度/上升动能/跨区扩散/情绪倾向）、24h 轨迹图、3 个选题角度、收藏/标记已做/生成选题包。
 - 选题包抽屉：6 条短帖、1 篇长文提纲、1 条 55 秒视频脚本；单条复制、复制全部。
@@ -88,13 +102,14 @@ topic-radar/
 ├── public/                 # 零构建前端（HTML/CSS/ESM）
 │   ├── index.html
 │   ├── styles.css
-│   ├── app.js
+│   ├── app.js              # 视图与交互（DOM 层）
+│   ├── pack-core.js        # 纯逻辑：转义/格式化/定位匹配/选题包（node:test 覆盖）
 │   └── fonts/              # Devanagari / Arabic / Thai 本地字体
 ├── server/
-│   ├── index.js            # 入口：4317，预热缓存
+│   ├── index.js            # 入口：4317，快照预热 + 后台刷新
 │   ├── app.js              # /api/health /api/dashboard /api/source + 静态资源
 │   ├── lib/                # 抓取、解析、分类、榜单合并、缓存/回退
-│   └── tests/              # node:test，49 项
+│   └── tests/              # node:test（含 HTTP 层与 pack-core 测试）
 ├── scripts/verify-api.mjs  # live 验证
 ├── data/snapshot.json      # 最近一次成功快照（离线回退）
 ├── screenshots/            # 桌面/移动/抽屉/口径弹窗截图
@@ -104,10 +119,13 @@ topic-radar/
 
 服务端：
 
-- `GET /api/dashboard`：300 秒内存缓存；`?refresh=1` 绕过缓存并做单飞合并。
-- 抓取超时 12s + 一次重试；五个地区并行，单个地区失败不影响其余。
+- `GET /api/dashboard`：300 秒内存缓存；`?refresh=1` 绕过缓存并做单飞合并，带按客户端的刷新冷却（默认 15 秒，见环境变量）。
+- 抓取超时 12s + 一次重试；主源（brand24 + 5 个 trends24 地区）与补充源（5 个 getdaytrends 地区 + GlobalTrendRadar 目录）同一轮并行，共 12 个 URL；单个失败不影响其余，补充源失败不影响看板。
+- 启动时先用 `data/snapshot.json` 立即填充缓存（标记 `stale=true`），后台再抓取最新数据，冷启动首个请求无需等待抓取。
+- 快照只在地区覆盖不降级时更新：某地区抓取失败时不会用残缺结果覆盖完整的回退快照。
 - 全部 live 失败时回退到 `data/snapshot.json`，响应标记 `cache.stale=true`。
-- 只监听 `127.0.0.1`，静态资源同源提供。
+- 响应带基础安全头（`X-Content-Type-Options` / `Referrer-Policy` / CSP）；字体静态资源长缓存（`immutable`）。
+- 只监听 `127.0.0.1`（可用 `HOST` 覆盖），静态资源同源提供。
 
 前端：
 

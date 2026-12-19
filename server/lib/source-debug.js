@@ -89,8 +89,31 @@ export async function buildSourceDebug(dashboard) {
       latencyMs: brand?.latencyMs ?? null,
       error: brand?.error ?? null,
     },
+    getdaytrends: {
+      ok: dashboard?.sources?.getdaytrends?.ok ?? false,
+      label: dashboard?.sources?.getdaytrends?.label ?? 'GetDayTrends',
+      url: dashboard?.sources?.getdaytrends?.url ?? 'https://getdaytrends.com/',
+      mode: dashboard?.sources?.getdaytrends?.mode ?? 'volume-supplement',
+      totalTrends: dashboard?.sources?.getdaytrends?.totalTrends ?? 0,
+      withVolume: dashboard?.sources?.getdaytrends?.withVolume ?? 0,
+      filledCounts: dashboard?.sources?.getdaytrends?.filledCounts ?? null,
+      regions: dashboard?.sources?.getdaytrends?.regions ?? [],
+      latencyMs: dashboard?.sources?.getdaytrends?.latencyMs ?? null,
+      error: dashboard?.sources?.getdaytrends?.error ?? null,
+    },
+    globaltrendradar: {
+      ok: dashboard?.sources?.globaltrendradar?.ok ?? false,
+      label: dashboard?.sources?.globaltrendradar?.label ?? 'GlobalTrendRadar',
+      url: dashboard?.sources?.globaltrendradar?.url ?? 'https://www.globaltrendradar.com/',
+      mode: dashboard?.sources?.globaltrendradar?.mode ?? 'source-catalog',
+      regionCount: dashboard?.sources?.globaltrendradar?.regionCount ?? 0,
+      toolCount: dashboard?.sources?.globaltrendradar?.toolCount ?? 0,
+      catalog: dashboard?.sources?.globaltrendradar?.catalog ?? [],
+      latencyMs: dashboard?.sources?.globaltrendradar?.latencyMs ?? null,
+      error: dashboard?.sources?.globaltrendradar?.error ?? null,
+    },
     snapshot: await snapshotInfo(),
     note:
-      'Provenance/debug summary only — no raw HTML. Brand24 is a metric framework, not a live mention API.',
+      'Provenance/debug summary only — no raw HTML. Brand24 is a metric framework, not a live mention API. getdaytrends is a volume supplement; globaltrendradar is a source catalog, not live data.',
   };
 }

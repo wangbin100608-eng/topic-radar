@@ -106,6 +106,20 @@ try {
   if (data.sources?.brand24?.mode !== 'metric-framework') problems.push('brand24.mode is not metric-framework');
   if ((data.sources?.brand24?.metrics?.length ?? 0) !== 12) problems.push('brand24 metrics length is not 12');
   if ((data.sources?.brand24?.stats?.length ?? 0) === 0) problems.push('brand24 stats empty');
+  // Supplements are optional (they may be down) but their shape/mode is contractual.
+  if (data.sources?.getdaytrends?.mode !== 'volume-supplement') problems.push('getdaytrends.mode is not volume-supplement');
+  if (data.sources?.globaltrendradar?.mode !== 'source-catalog') problems.push('globaltrendradar.mode is not source-catalog');
+  for (const [boardId, board] of Object.entries(data.boards || {})) {
+    for (const t of board.trends || []) {
+      const vs = t.stats?.volumeSource;
+      if (vs != null && vs !== 'trends24' && vs !== 'getdaytrends') {
+        problems.push(`${boardId}: invalid stats.volumeSource "${vs}" on ${t.name}`);
+      }
+      if (t.stats?.volumeSource === 'getdaytrends' && t.stats?.mentions == null) {
+        problems.push(`${boardId}: getdaytrends fill without mentions on ${t.name}`);
+      }
+    }
+  }
 
   // --- compact summary ----------------------------------------------
   console.log(
@@ -152,6 +166,26 @@ try {
   console.log(
     `  metrics: ${(b24?.metrics || []).length} (${(b24?.metrics || []).filter((m) => m.usedHere).length} used here), features: ${(b24?.features || []).length}`,
   );
+
+  const gdt = data.sources?.getdaytrends;
+  console.log('\ngetdaytrends.com (volume supplement, optional):');
+  console.log(
+    `  ok=${gdt?.ok} mode=${gdt?.mode} totalTrends=${gdt?.totalTrends} withVolume=${gdt?.withVolume} filledCounts=${gdt?.filledCounts} error=${gdt?.error}`,
+  );
+  for (const r of gdt?.regions || []) {
+    console.log(
+      `  - ${r.id.padEnd(15)} ok=${r.ok} trends=${r.trends} withVolume=${r.withVolume}${r.ok ? '' : ` error=${r.error}`}`,
+    );
+  }
+
+  const gtr = data.sources?.globaltrendradar;
+  console.log('\nglobaltrendradar.com (source catalog, optional):');
+  console.log(
+    `  ok=${gtr?.ok} mode=${gtr?.mode} regions=${gtr?.regionCount} tools=${gtr?.toolCount} error=${gtr?.error}`,
+  );
+  for (const group of gtr?.catalog || []) {
+    console.log(`  - ${group.code} ${group.name}: ${group.tools.map((t) => t.name).join(' | ')}`);
+  }
 
   const source = await getJson('/api/source', 30000);
   console.log('\n/api/source:');

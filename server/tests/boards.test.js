@@ -8,6 +8,7 @@ import {
   computeHeat,
   determineEvent,
   computeGrowth,
+  computeGrowthWindowHours,
 } from '../lib/boards.js';
 import { loadFixtureBoards, parseRegionFixtures } from './helpers.js';
 
@@ -458,4 +459,155 @@ test('one failing region still yields a global board from the rest', () => {
   assert.equal(partial.japan.trends.length, 0);
   assert.equal(partial.global.trends.some((t) => t.regionCodes.includes('JP')), false);
   assert.ok(dt);
+});
+
+/* ------------------------------------------------------------------ */
+/* Growth window (hours from timestamps, not point count)              */
+/* ------------------------------------------------------------------ */
+
+test('computeGrowthWindowHours uses timestamps, capped at the lookback window', () => {
+  const hour = 3600;
+  // 2 points, 8 hours apart → 8 (a point-count would wrongly say 1).
+  assert.equal(
+    computeGrowthWindowHours([
+      { t: '2026-01-01T00:00:00Z', rank: 9, count: 100 },
+      { t: '2026-01-01T08:00:00Z', rank: 4, count: 200 },
+    ]),
+    8,
+  );
+  // More points than the lookback: window is the last-6 span, not all points.
+  assert.equal(
+    computeGrowthWindowHours(
+      Array.from({ length: 10 }, (_, i) => ({
+        t: new Date(Date.UTC(2026, 0, 1, i)).toISOString(),
+        rank: 9,
+        count: 100 + i,
+      })),
+    ),
+    6,
+  );
+  // Not computable cases.
+  assert.equal(computeGrowthWindowHours([{ t: '2026-01-01T00:00:00Z', rank: 1, count: 5 }]), null);
+  assert.equal(computeGrowthWindowHours([]), null);
+  assert.equal(
+    computeGrowthWindowHours([
+      { t: '2026-01-01T08:00:00Z', rank: 1, count: 5 },
+      { t: '2026-01-01T00:00:00Z', rank: 1, count: 5 },
+    ]),
+    null,
+  );
+});
+
+test('why text reports real elapsed hours when snapshots are missed', () => {
+  const base = 1700000000;
+  const region = REGIONS.find((r) => r.id === 'india');
+  const { boards: synth } = buildBoards([
+    {
+      region,
+      snapshots: [
+        makeSnap(base, [[3, 'Gap Trend', 100]]),
+        // The trend disappears for 7 snapshots, reappears 8 hours later.
+        makeSnap(base + 8 * 3600, [[2, 'Gap Trend', 200]]),
+      ],
+    },
+  ]);
+  const trend = synth[region.id].trends.find((t) => t.name === 'Gap Trend');
+  assert.equal(trend.stats.growthPct, 100);
+  assert.ok(trend.why.includes('较 8 小时前'), `why should say 8 hours: ${trend.why}`);
+});
+
+/* ------------------------------------------------------------------ */
+/* Stable ids for slug collisions                                      */
+/* ------------------------------------------------------------------ */
+
+test('slug collisions get stable key-derived ids regardless of region order', () => {
+  const hour = 3600;
+  const base = 1700000000;
+  const regionA = REGIONS.find((r) => r.id === 'united-states');
+  const regionB = REGIONS.find((r) => r.id === 'japan');
+  // "A&B" and "A-B" normalize differently but share the slug "a-b".
+  const snapsA = [makeSnap(base + hour, [[1, 'A&B', 500], [2, 'A-B', 300]])];
+  const snapsB = [makeSnap(base + hour, [[4, 'A&B', 200]])];
+
+  const first = buildBoards([
+    { region: regionA, snapshots: snapsA },
+    { region: regionB, snapshots: snapsB },
+  ]);
+  const second = buildBoards([
+    { region: regionB, snapshots: snapsB },
+    { region: regionA, snapshots: snapsA },
+  ]);
+
+  const idsOf = (built) =>
+    built.boards.global.trends
+      .filter((t) => ['A&B', 'A-B'].includes(t.name))
+      .map((t) => [t.name, t.id])
+      .sort((a, b) => a[0].localeCompare(b[0]));
+
+  const ids1 = idsOf(first);
+  const ids2 = idsOf(second);
+  assert.equal(ids1.length, 2);
+  assert.notEqual(ids1[0][1], ids1[1][1], 'colliding slugs must get distinct ids');
+  assert.deepEqual(ids1, ids2, 'ids must not depend on region iteration order');
+});
+
+/* ------------------------------------------------------------------ */
+/* Volume supplement (getdaytrends) enrichment                          */
+/* ------------------------------------------------------------------ */
+
+test('volume supplement fills missing mentions and stamps volumeSource', () => {
+  const base = 1700000000;
+  const region = REGIONS.find((r) => r.id === 'india');
+  const results = [
+    {
+      region,
+      snapshots: [makeSnap(base, [[1, 'Blank Trend', null], [2, 'Counted Trend', 500]])],
+    },
+  ];
+  const gdtMap = new Map([['blank trend', 12345], ['counted trend', 999]]);
+
+  const { boards } = buildBoards(results, { getdaytrends: { india: gdtMap } });
+  const blank = boards.india.trends.find((t) => t.name === 'Blank Trend');
+  const counted = boards.india.trends.find((t) => t.name === 'Counted Trend');
+
+  assert.equal(blank.stats.mentions, 12345);
+  assert.equal(blank.stats.volumeSource, 'getdaytrends');
+  // trends24 counts always win over the supplement.
+  assert.equal(counted.stats.mentions, 500);
+  assert.equal(counted.stats.volumeSource, 'trends24');
+  // sharePct/heat were computed before enrichment — trends24-pure 口径.
+  assert.equal(counted.stats.sharePct, 100);
+  assert.equal(blank.stats.sharePct, null);
+
+  // Without supplements the stamp is honest: trends24 when counted, null when not.
+  const { boards: bare } = buildBoards(results);
+  assert.equal(bare.india.trends.find((t) => t.name === 'Blank Trend').stats.volumeSource, null);
+  assert.equal(bare.india.trends.find((t) => t.name === 'Counted Trend').stats.volumeSource, 'trends24');
+  assert.equal(bare.india.trends.find((t) => t.name === 'Blank Trend').stats.mentions, null);
+});
+
+test('global board fills from the worldwide map, then the primary region map', () => {
+  const base = 1700000000;
+  const us = REGIONS.find((r) => r.id === 'united-states');
+  const jp = REGIONS.find((r) => r.id === 'japan');
+  const results = [
+    { region: us, snapshots: [makeSnap(base, [[3, 'Only Us Trend', null]])] },
+    { region: jp, snapshots: [makeSnap(base, [[4, 'Only Japan Trend', null]])] },
+  ];
+
+  const worldwide = buildBoards(results, {
+    getdaytrends: { worldwide: new Map([['only us trend', 100], ['only japan trend', 200]]) },
+  });
+  assert.equal(worldwide.boards.global.trends.find((t) => t.name === 'Only Us Trend').stats.mentions, 100);
+  assert.equal(worldwide.boards.global.trends.find((t) => t.name === 'Only Japan Trend').stats.volumeSource, 'getdaytrends');
+
+  // No worldwide entry → falls back to the trend's primary region page.
+  const fallback = buildBoards(results, {
+    getdaytrends: { 'united-states': new Map([['only us trend', 777]]) },
+  });
+  const onlyUs = fallback.boards.global.trends.find((t) => t.name === 'Only Us Trend');
+  assert.equal(onlyUs.stats.mentions, 777);
+  assert.equal(onlyUs.stats.volumeSource, 'getdaytrends');
+  // Japan trend has no coverage anywhere → stays null.
+  assert.equal(fallback.boards.global.trends.find((t) => t.name === 'Only Japan Trend').stats.mentions, null);
 });

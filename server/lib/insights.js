@@ -89,10 +89,11 @@ function formatPct(value) {
  * @param {string} input.name
  * @param {string} input.categoryKey
  * @param {object} input.stats  { mentions, bestRank, regions, growthPct, rankDelta, event, ... }
- * @param {number} input.seriesLength  number of series points (for the growth window)
+ * @param {number|null} input.windowHours  real hours between the two series
+ *   points the growth number compares (timestamp-derived, not point-count)
  * @returns {{ summary:string, why:string, angles:string[] }}
  */
-export function buildInsight({ name, categoryKey, stats, seriesLength }) {
+export function buildInsight({ name, categoryKey, stats, windowHours = null }) {
   const copy = CATEGORY_COPY[categoryKey] || CATEGORY_COPY.other;
   const status = STATUS_TEXT[stats.event] || STATUS_TEXT['平稳'];
   const summary = `${copy.subject}${status}，${copy.advice}。`;
@@ -103,9 +104,11 @@ export function buildInsight({ name, categoryKey, stats, seriesLength }) {
       : `过去 24 小时在榜单上最高第 ${stats.bestRank}`;
   const tail = [];
   if (stats.mentions != null) tail.push(`当前讨论量 ${formatCount(stats.mentions)}`);
-  const window = Math.min(6, Math.max(0, (seriesLength || 1) - 1));
-  if (stats.growthPct != null && stats.growthPct !== 0 && window > 0) {
-    tail.push(`较 ${window} 小时前 ${formatPct(stats.growthPct)}`);
+  if (stats.growthPct != null && stats.growthPct !== 0) {
+    // The window must be real elapsed hours (from series timestamps), never a
+    // point count — snapshots can be missed, so points ≠ hours.
+    const windowLabel = windowHours != null ? `较 ${windowHours} 小时前` : '较此前';
+    tail.push(`${windowLabel} ${formatPct(stats.growthPct)}`);
   }
   if (stats.rankDelta > 0) {
     tail.push(`排名上升 ${stats.rankDelta} 位`);
