@@ -122,16 +122,22 @@ to boards.
 
 ### wikipedia.org (origin lookup, optional, on-demand)
 
-The 详情 panel's 「起源与详情」 shows, per selected topic:
+The 详情 panel's 「起源与详情」 explains the topic's CONTENT origin, per
+selected topic:
 
-1. **榜单轨迹** — built client-side from real snapshot data (first-seen clock,
-   duration, appearances, best/current rank, regions, growth, event phase),
-   plus a category background sentence explicitly labeled 推断.
-2. **背景资料** — optional `GET /api/origin?name=...` lookup
+1. **内容起源段** (`buildOriginNote`) — what the topic IS, from verifiable
+   inputs only: name-form observations (hashtag, sports-matchup format,
+   kana/han/Arabic/Devanagari script, flag emoji — all provable from the name
+   string itself) + a category content context sentence explicitly labeled
+   推断 + the current event phase. No trajectory dump (the stat grid and
+   chart already show that) and no invented event details.
+2. **Wikipedia 词条** — optional `GET /api/origin?name=...` lookup
    (`server/lib/origin.js`): Wikipedia REST summary with search fallback,
-   host chosen by name script (kana→ja, han→zh/ja/en, latin→en). Server-side
-   cache: 24h hits / 6h misses / LRU 500; transient failures are not
-   negatively cached. The endpoint never affects dashboard responses.
+   host chosen by name script (kana→ja, han→zh/ja/en, latin→en). When it
+   hits, the extract LEADS the section as the content origin with a source
+   link. Server-side cache: 24h hits / 6h misses / LRU 500; transient
+   failures are not negatively cached. The endpoint never affects dashboard
+   responses.
 
 No invention rule applies here too: when Wikipedia has no match the UI says
 so and points at search entry points (X / Google News / GetDayTrends /

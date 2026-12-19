@@ -228,22 +228,37 @@ const {
   buildOriginLinks: originLinks,
 } = await import('../../public/pack-core.js');
 
-test('buildOriginNote derives the board trajectory from real series data only', () => {
+test('buildOriginNote describes the topic content: form + category context', () => {
   const note = originNote(makeTrend());
-  // Real facts from stats/series — clock, duration, ranks, regions, growth.
-  assert.ok(/\d{2}:\d{2}/.test(note), `first-seen clock: ${note}`);
-  assert.ok(note.includes('已持续在榜 6 小时'), note);
-  assert.ok(note.includes('共出现 6 帧'), note);
-  assert.ok(note.includes('最高冲到第 2 位'), note);
-  assert.ok(note.includes('当前第 3 位'), note);
-  assert.ok(note.includes('美国、印度'), note);
-  assert.ok(note.includes('较 6 小时前 +18%'), note);
-  assert.ok(note.includes('正处于上升段'), note);
-  // The category part is explicitly labeled as an inference, not a fact.
-  assert.ok(note.includes('按分类推断'), note);
-  assert.ok(note.includes('不是该话题的核实事实'), note);
-  // The trend name leads the paragraph.
-  assert.ok(note.startsWith('Seedance 2.6'), note);
+  // Content-level origin: category context (labeled inference), no trajectory
+  // clock/duration/rank spam — the stat grid already shows those.
+  assert.ok(note.includes('「Seedance 2.6」'), note);
+  assert.ok(note.includes('按分类规则被归入「AI 科技」'), note);
+  assert.ok(note.includes('AI 模型与工具的发布更新'), note);
+  assert.ok(note.includes('(推断)'), note);
+  assert.ok(note.includes('以下方核实来源为准'), note);
+  assert.ok(note.includes('讨论正在升温'), note);
+  assert.ok(!/\d{2}:\d{2}/.test(note), `no board clock in content origin: ${note}`);
+  assert.ok(!note.includes('已持续在榜'), note);
+});
+
+test('buildOriginNote observes verifiable name forms only', () => {
+  const hashtag = originNote(makeTrend({ name: '#NUFC', category: '体育', categoryKey: 'sports' }));
+  assert.ok(hashtag.includes('是一个话题标签(hashtag)'), hashtag);
+  assert.ok(hashtag.includes('「#NUFC」'), hashtag);
+
+  const matchup = originNote(makeTrend({ name: 'SAvENG', category: '体育', categoryKey: 'sports' }));
+  assert.ok(matchup.includes('体育对阵标签的常见格式'), matchup);
+
+  const jp = originNote(makeTrend({ name: '地震大丈夫', category: '社会时事', categoryKey: 'society' }));
+  assert.ok(jp.includes('名称含汉字'), jp);
+
+  const kana = originNote(makeTrend({ name: 'キテレツANNX', category: '其他', categoryKey: 'other' }));
+  assert.ok(kana.includes('名称含日语假名'), kana);
+
+  // Plain latin name → no form observation, straight to category context.
+  const plain = originNote(makeTrend({ name: 'Random Topic', category: '其他', categoryKey: 'other' }));
+  assert.ok(plain.startsWith('「Random Topic」按分类规则'), plain);
 });
 
 test('buildOriginNote stays robust with missing stats and no series', () => {
@@ -256,9 +271,10 @@ test('buildOriginNote stays robust with missing stats and no series', () => {
     stats: {},
     series: [],
   });
-  assert.ok(bare.includes('Mystery Trend'));
+  assert.ok(bare.includes('「Mystery Trend」'), bare);
   assert.ok(!/NaN|undefined/.test(bare), bare);
-  assert.ok(bare.includes('通过下方搜索入口核实') || bare.includes('通常源于'), bare);
+  assert.ok(bare.includes('按分类规则被归入「其他」'), bare);
+  assert.ok(bare.includes('以下方核实来源为准'), bare);
 
   assert.equal(originNote(null), '');
   assert.equal(originNote(undefined), '');
