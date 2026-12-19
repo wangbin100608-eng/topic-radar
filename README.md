@@ -12,18 +12,19 @@
 
 这是本机部署的独立 Cloudflare Named Tunnel（`topic-radar`）绑定的固定域名，不再使用 10 分钟过期的免费隧道。隧道配置与凭据属于部署环境，已在 `.gitignore` 中排除，不入库；本地开发只需要 `npm start`。
 
-本机进程停止时，重新拉起：
+本机进程停止时，在部署目录重新拉起（`.cloudflared/` 仅存在于部署机）：
 
 ```bash
-cd /data/home/workspace/topic-radar
+cd topic-radar
 PORT=4317 node server/index.js &
-cloudflared tunnel --config /data/home/workspace/topic-radar/.cloudflared/config.yml run
+cloudflared tunnel --config .cloudflared/config.yml run
 ```
 
 ## 快速启动
 
 ```bash
-cd /data/home/workspace/topic-radar
+git clone https://github.com/wangbin100608-eng/topic-radar.git
+cd topic-radar
 npm install
 npm start
 # http://127.0.0.1:4317
