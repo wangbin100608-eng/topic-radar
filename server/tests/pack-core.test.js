@@ -218,3 +218,61 @@ test('buildPack stays honest when numbers are unknown', () => {
   assert.ok(!/\bNaN\b/.test(everything), 'no NaN in copy');
   assert.ok(everything.includes('正在 X 趋势榜上被讨论'), 'falls back to neutral wording');
 });
+
+/* ------------------------------------------------------------------ */
+/* Origin note (起源与详情)                                             */
+/* ------------------------------------------------------------------ */
+
+const {
+  buildOriginNote: originNote,
+  buildOriginLinks: originLinks,
+} = await import('../../public/pack-core.js');
+
+test('buildOriginNote derives the board trajectory from real series data only', () => {
+  const note = originNote(makeTrend());
+  // Real facts from stats/series — clock, duration, ranks, regions, growth.
+  assert.ok(/\d{2}:\d{2}/.test(note), `first-seen clock: ${note}`);
+  assert.ok(note.includes('已持续在榜 6 小时'), note);
+  assert.ok(note.includes('共出现 6 帧'), note);
+  assert.ok(note.includes('最高冲到第 2 位'), note);
+  assert.ok(note.includes('当前第 3 位'), note);
+  assert.ok(note.includes('美国、印度'), note);
+  assert.ok(note.includes('较 6 小时前 +18%'), note);
+  assert.ok(note.includes('正处于上升段'), note);
+  // The category part is explicitly labeled as an inference, not a fact.
+  assert.ok(note.includes('按分类推断'), note);
+  assert.ok(note.includes('不是该话题的核实事实'), note);
+  // The trend name leads the paragraph.
+  assert.ok(note.startsWith('Seedance 2.6'), note);
+});
+
+test('buildOriginNote stays robust with missing stats and no series', () => {
+  const bare = originNote({
+    name: 'Mystery Trend',
+    rank: null,
+    regionNames: [],
+    categoryKey: 'other',
+    category: '其他',
+    stats: {},
+    series: [],
+  });
+  assert.ok(bare.includes('Mystery Trend'));
+  assert.ok(!/NaN|undefined/.test(bare), bare);
+  assert.ok(bare.includes('通过下方搜索入口核实') || bare.includes('通常源于'), bare);
+
+  assert.equal(originNote(null), '');
+  assert.equal(originNote(undefined), '');
+});
+
+test('buildOriginLinks returns verification entry points with encoded names', () => {
+  const links = originLinks(makeTrend());
+  assert.equal(links.length, 4);
+  const labels = links.map((l) => l.label);
+  assert.deepEqual(labels, ['X 搜索', 'Google News', 'GetDayTrends 24h', 'Wikipedia 搜索']);
+  for (const link of links) {
+    assert.ok(link.url.startsWith('https://'), link.url);
+    assert.ok(link.url.includes(encodeURIComponent('Seedance 2.6')), link.url);
+  }
+  assert.deepEqual(originLinks({ name: '' }), []);
+  assert.deepEqual(originLinks(null), []);
+});

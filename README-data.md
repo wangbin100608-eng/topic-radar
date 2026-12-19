@@ -120,6 +120,23 @@ descriptions (first `<p>`) and tag spans. The catalog drives the
 "候选信号源目录" section of the 数据口径 dialog; it never contributes numbers
 to boards.
 
+### wikipedia.org (origin lookup, optional, on-demand)
+
+The 详情 panel's 「起源与详情」 shows, per selected topic:
+
+1. **榜单轨迹** — built client-side from real snapshot data (first-seen clock,
+   duration, appearances, best/current rank, regions, growth, event phase),
+   plus a category background sentence explicitly labeled 推断.
+2. **背景资料** — optional `GET /api/origin?name=...` lookup
+   (`server/lib/origin.js`): Wikipedia REST summary with search fallback,
+   host chosen by name script (kana→ja, han→zh/ja/en, latin→en). Server-side
+   cache: 24h hits / 6h misses / LRU 500; transient failures are not
+   negatively cached. The endpoint never affects dashboard responses.
+
+No invention rule applies here too: when Wikipedia has no match the UI says
+so and points at search entry points (X / Google News / GetDayTrends /
+Wikipedia search) instead of fabricating a story.
+
 ## Board and trend computation
 
 All numbers come from the scraped snapshots. No fake trends.
@@ -255,7 +272,12 @@ outside `node_modules`; cross-platform, no shell glob):
 - frontend pure logic (`pack-core.test.js`): imports `public/pack-core.js`
   directly — escaping, mention/percent formatting, positioning match/score,
   angles and topic-pack generation (6 shorts / long outline / video script),
-  growth-window hours, honesty when numbers are unknown.
+  growth-window hours, origin note (trajectory facts + labeled inference +
+  null robustness) and origin links, honesty when numbers are unknown;
+- origin endpoint (`origin.test.js`): `/api/origin` with a Wikipedia mock —
+  direct summary hit + caching, hashtag strip + search fallback, host order
+  by script, negative caching, outage degradation (retry not poisoned),
+  400 validation.
 
 Fixtures in `server/fixtures/` are copies of real pages downloaded on
 2026-12-18 (worldwide, US, UK, JP, IN + brand24) plus representative

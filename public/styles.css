@@ -1419,6 +1419,68 @@ svg {
   margin-top: 6px;
 }
 
+/* 起源与详情:榜单轨迹段 + Wikipedia 背景卡 + 核实入口 */
+.detail__origin {
+  margin-top: 2px;
+}
+
+.origin-note {
+  margin: 0;
+  color: var(--ink);
+  font-size: 12.5px;
+  line-height: 1.8;
+  font-family: var(--font-serif);
+}
+
+.origin-wiki {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  background: var(--paper-deep);
+  border-left: 2px solid var(--blue);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.75;
+}
+
+.origin-wiki--pending,
+.origin-wiki--miss {
+  color: var(--muted);
+  border-left-color: var(--muted-2);
+  background: transparent;
+  padding-left: 12px;
+}
+
+.origin-wiki__src {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.origin-wiki__src a {
+  color: var(--blue);
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+
+.origin-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 10px;
+  font-size: 11px;
+}
+
+.origin-links a {
+  color: var(--blue);
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+
+.origin-links a:hover {
+  color: var(--ink);
+}
+
 .detail__stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
