@@ -398,6 +398,8 @@ function staticSourceCards() {
   return [
     { monogram: 'X', name: 'X / Twitter', status: '未接', statusClass: 'off', value: '—', unit: '未接入', detail: '等待趋势数据', foot: 'trends24.in', active: false },
     { monogram: 'B24', name: 'Brand24', status: '未接', statusClass: 'off', value: '—', unit: '未接入', detail: '等待指标口径', foot: 'brand24.com', active: false },
+    { monogram: 'GDT', name: 'GetDayTrends', status: '未接', statusClass: 'off', value: '—', unit: '未接入', detail: '24h 推文量补充', foot: 'getdaytrends.com', active: false },
+    { monogram: 'GTR', name: 'GlobalTrendRadar', status: '未接', statusClass: 'off', value: '—', unit: '未接入', detail: '信号源目录', foot: 'globaltrendradar.com', active: false },
     { monogram: 'YT', name: 'YouTube', status: '未接', statusClass: 'off', value: '—', unit: '未接入', detail: '待接 YouTube Data API', foot: '未配置', active: false },
     { monogram: 'TT', name: 'TikTok', status: '未接', statusClass: 'off', value: '—', unit: '未接入', detail: '待接官方数据源', foot: '未配置', active: false },
     { monogram: 'R', name: 'Reddit', status: '未接', statusClass: 'off', value: '—', unit: '未接入', detail: '待接 Reddit API', foot: '未配置', active: false },
@@ -421,6 +423,41 @@ function sourceCardHtml(card) {
     </div>`;
 }
 
+function gdtCard(g) {
+  if (!g?.ok) {
+    return [{ monogram: 'GDT', name: 'GetDayTrends', status: '未接', statusClass: 'off', value: '—', unit: '未接入', detail: '24h 推文量补充', foot: 'getdaytrends.com', active: false }];
+  }
+  const okRegions = (g.regions || []).filter((r) => r.ok).length;
+  return [{
+    monogram: 'GDT',
+    name: 'GetDayTrends',
+    status: '补充',
+    statusClass: 'framework',
+    value: g.filledCounts || 0,
+    unit: '条讨论量补齐',
+    detail: `${okRegions} 个地区 · 24h 推文量口径`,
+    foot: 'getdaytrends.com',
+    active: true,
+  }];
+}
+
+function gtrCard(g) {
+  if (!g?.ok) {
+    return [{ monogram: 'GTR', name: 'GlobalTrendRadar', status: '未接', statusClass: 'off', value: '—', unit: '未接入', detail: '信号源目录', foot: 'globaltrendradar.com', active: false }];
+  }
+  return [{
+    monogram: 'GTR',
+    name: 'GlobalTrendRadar',
+    status: '目录',
+    statusClass: 'framework',
+    value: g.toolCount || 0,
+    unit: '项候选信号源',
+    detail: `${g.regionCount} 个地区分组 · 仅目录导航`,
+    foot: 'globaltrendradar.com',
+    active: true,
+  }];
+}
+
 function renderSources() {
   const data = state.data;
   if (!data) {
@@ -429,6 +466,8 @@ function renderSources() {
   }
   const t24 = data.sources?.trends24 || {};
   const b = data.sources?.brand24 || {};
+  const g = data.sources?.getdaytrends || null;
+  const g2 = data.sources?.globaltrendradar || null;
   const regions = (t24.regions || []).filter((r) => r.ok);
   const snapshots = Math.max(0, ...regions.map((r) => Number(r.snapshots) || 0));
   const latest = data.dataTimestamp || data.generatedAt;
@@ -460,7 +499,9 @@ function renderSources() {
       foot: 'brand24.com',
       active: true,
     },
-    ...staticSourceCards().slice(2),
+    ...gdtCard(g),
+    ...gtrCard(g2),
+    ...staticSourceCards().slice(4),
   ];
   el.sourceGrid.innerHTML = cards.map(sourceCardHtml).join('');
 }
@@ -701,6 +742,7 @@ function renderDetail() {
     getTimingNote(trend),
   ].filter(Boolean).join(' ');
   const mentions = mentionsDisplay(trend);
+  const volumeSource = trend.stats?.volumeSource || null;
   const share = trend.stats?.sharePct != null ? `${Number(trend.stats.sharePct).toFixed(1)}%` : '—';
   const bestRank = trend.stats?.bestRank != null ? `#${trend.stats.bestRank}` : '—';
   const regions = trend.stats?.regions != null ? `${trend.stats.regions} 区` : '—';
@@ -738,7 +780,7 @@ function renderDetail() {
       <div class="detail-stat">
         <span class="detail-stat__value">${esc(mentions)}</span>
         <span class="detail-stat__label">讨论量</span>
-        <span class="detail-stat__sub">来自当次 X 趋势快照</span>
+        <span class="detail-stat__sub">${volumeSource === 'getdaytrends' ? '来自 getdaytrends · 24h 累计' : '来自当次 X 趋势快照'}</span>
       </div>
       <div class="detail-stat">
         <span class="detail-stat__value">${esc(share)}</span>
@@ -804,7 +846,7 @@ function renderDetail() {
       <a class="btn btn--ghost" href="${esc(xUrl)}" target="_blank" rel="noreferrer">在 X 查看 ${icon('external', 'icon icon--sm')}</a>
       <button class="btn btn--ghost ${saved ? 'is-saved' : ''}" type="button" id="detailSave" aria-pressed="${saved}">${icon('bookmark', 'icon icon--sm')}<span>${saved ? '已收藏' : '收藏'}</span></button>
     </div>
-    <p class="detail__footnote">来源：trends24.in · 最近快照 ${esc(latestTime)} · 监测口径：Brand24。情绪与角度为规则化估算，发布前请核对原始语境。 <button class="inline-action ${done ? 'is-done' : ''}" type="button" id="detailDone" aria-pressed="${done}">${done ? '已标记为已做' : '标记为已做'}</button></p>`;
+    <p class="detail__footnote">来源：trends24.in${volumeSource === 'getdaytrends' ? ' · 讨论量由 getdaytrends 补齐（24h 口径）' : ''} · 最近快照 ${esc(latestTime)} · 监测口径：Brand24。情绪与角度为规则化估算，发布前请核对原始语境。 <button class="inline-action ${done ? 'is-done' : ''}" type="button" id="detailDone" aria-pressed="${done}">${done ? '已标记为已做' : '标记为已做'}</button></p>`;
 }
 
 /* --------------------------------------------------------------------------
@@ -924,14 +966,32 @@ function renderSourceDialog() {
   }
   const t24 = data.sources?.trends24 || {};
   const b = data.sources?.brand24 || {};
+  const gdt = data.sources?.getdaytrends || {};
+  const gtr = data.sources?.globaltrendradar || {};
   const regions = (t24.regions || []).filter((r) => r.ok);
   const snapshots = Math.max(0, ...regions.map((r) => Number(r.snapshots) || 0));
   const metrics = b.metrics || [];
   const stats = b.stats || [];
   const usedCount = metrics.filter((m) => m.usedHere).length;
+  const gdtOkRegions = (gdt.regions || []).filter((r) => r.ok);
+  const gdtChips = gdtOkRegions.length
+    ? gdtOkRegions.map((r) => `<span class="stat-chip">${esc(r.label)} ${r.trends} 条 / ${r.withVolume} 有量</span>`).join('')
+    : '<span class="stat-chip">抓取失败 · 不补齐</span>';
+  const gtrCatalog = (gtr.catalog || [])
+    .map(
+      (group) => `
+      <div class="metric-item">
+        <div class="metric-item__top">
+          <span class="metric-item__name">${esc(group.name)} <span class="metric-item__en">${esc(group.code || '')}</span></span>
+          <span class="metric-item__use use--no">${group.tools?.length ?? 0} 项</span>
+        </div>
+        ${group.tools?.length ? `<p class="metric-item__def">${group.tools.map((tool) => `${esc(tool.name)}${tool.tags?.length ? `（${esc(tool.tags.join(' / '))}）` : ''}`).join('；')}</p>` : ''}
+      </div>`,
+    )
+    .join('');
 
   el.sourceBody.innerHTML = `
-    <div class="notice">trends24.in 提供实时趋势样本；Brand24 页面提供监测指标口径与公开基准，不是实时提及 API。未接入的平台不展示数据，也不做推算。</div>
+    <div class="notice">trends24.in 提供实时趋势样本；getdaytrends 在 trends24 计数缺失时补充 24h 推文量（口径不同，详情里会标明来源）；Brand24 页面提供监测指标口径与公开基准，不是实时提及 API；GlobalTrendRadar 只是候选信号源目录，不提供趋势数据。未接入的平台不展示数据，也不做推算。</div>
     <div class="source-modal-grid">
       <div class="source-box">
         <h3>trends24.in · 实时趋势</h3>
@@ -945,12 +1005,29 @@ function renderSourceDialog() {
         <p style="margin-top:10px;margin-bottom:0"><a href="https://trends24.in/" target="_blank" rel="noreferrer">https://trends24.in/</a></p>
       </div>
       <div class="source-box">
+        <h3>getdaytrends.com · 讨论量补充</h3>
+        <p>trends24 的推文计数大量为空。getdaytrends 提供「当前在榜趋势的 24 小时推文量」，只在 trends24 计数缺失时补齐，并标记口径来源；热度与声量份额仍按 trends24 口径计算，不混算。</p>
+        <div class="source-box__stat">
+          ${gdtChips}
+          ${gdt.filledCounts != null ? `<span class="stat-chip">本次补齐 ${esc(String(gdt.filledCounts))} 条</span>` : ''}
+        </div>
+        <p style="margin-top:10px;margin-bottom:0"><a href="https://getdaytrends.com/" target="_blank" rel="noreferrer">https://getdaytrends.com/</a></p>
+      </div>
+      <div class="source-box">
         <h3>Brand24 · 监测口径</h3>
         <p>把 Brand24 的 X/Twitter 监测指标当作分析框架：讨论量、情绪、声量份额、话题分析、事件检测等。本页只借用口径，不抓取其付费数据。</p>
         <div class="source-box__stat">
           ${stats.map((s) => `<span class="stat-chip">${esc(s.value)} ${esc(s.label)}</span>`).join('') || '<span class="stat-chip">25,000,000+ 信源</span><span class="stat-chip">867M 帖 / 日</span>'}
         </div>
         <p style="margin-top:10px;margin-bottom:0"><a href="https://brand24.com/twitter-monitoring/" target="_blank" rel="noreferrer">https://brand24.com/twitter-monitoring/</a></p>
+      </div>
+      <div class="source-box">
+        <h3>GlobalTrendRadar · 信号源目录</h3>
+        <p>一个候选信号源导航站：按地区分组整理了 YouTube、TikTok、Reddit、微博、GitHub 等公开数据入口。本页用它做「下一步接什么」的目录参考，不抓取其中的趋势数据。</p>
+        <div class="source-box__stat">
+          ${gtr.ok ? `<span class="stat-chip">${esc(String(gtr.regionCount))} 个地区分组</span><span class="stat-chip">${esc(String(gtr.toolCount))} 项候选信号源</span>` : '<span class="stat-chip">抓取失败 · 目录不可用</span>'}
+        </div>
+        <p style="margin-top:10px;margin-bottom:0"><a href="https://www.globaltrendradar.com/" target="_blank" rel="noreferrer">https://www.globaltrendradar.com/</a></p>
       </div>
     </div>
 
@@ -970,11 +1047,20 @@ function renderSourceDialog() {
         </div>`).join('')}
     </div>
 
+    ${gtr.ok ? `
+    <div class="source-subhead">
+      <h3>候选信号源目录 · 来自 GlobalTrendRadar</h3>
+      <span>仅目录导航 · 未接入不代表计划接入</span>
+    </div>
+    <div class="metric-list">
+      ${gtrCatalog}
+    </div>` : ''}
+
     <div class="source-subhead">
       <h3>未接入</h3>
       <span>不展示，也不做推算</span>
     </div>
-    <p class="source-footnote">YouTube、TikTok、Reddit、小红书、抖音；X 账号级数据；推文正文；点赞 / 转发 / 评论拆分；估算触达；Influencer 排行。Brand24 页面是产品介绍页，不是实时提及 API；本页的讨论量、排名、时段均来自 trends24.in 快照，情绪为关键词词典粗分类，选题角度为规则化生成。发布前请核对原始语境。</p>`;
+    <p class="source-footnote">YouTube、TikTok、Reddit、小红书、抖音；X 账号级数据；推文正文；点赞 / 转发 / 评论拆分；估算触达；Influencer 排行。Brand24 页面是产品介绍页，不是实时提及 API；本页的排名与时段来自 trends24.in 快照，讨论量来自 trends24 单帧计数（缺失时由 getdaytrends 的 24h 口径补齐并在详情标明），情绪为关键词词典粗分类，选题角度为规则化生成。发布前请核对原始语境。</p>`;
 }
 
 function renderLibraryDialog() {

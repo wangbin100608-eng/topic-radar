@@ -28,6 +28,12 @@ const NAMED_ENTITIES = {
   euro: '€',
   pound: '£',
   yen: '¥',
+  // Latin-1 accented letters common in trend names (México, Señora, …).
+  agrave: 'à', aacute: 'á', acirc: 'â', auml: 'ä', aring: 'å',
+  ccedil: 'ç', egrave: 'è', eacute: 'é', ecirc: 'ê', euml: 'ë',
+  igrave: 'ì', iacute: 'í', icirc: 'î', iuml: 'ï',
+  ntilde: 'ñ', ograve: 'ò', oacute: 'ó', ocirc: 'ô', ouml: 'ö', oslash: 'ø',
+  ugrave: 'ù', uacute: 'ú', ucirc: 'û', uuml: 'ü', yacute: 'ý', szlig: 'ß',
 };
 
 function safeFromCodePoint(cp) {

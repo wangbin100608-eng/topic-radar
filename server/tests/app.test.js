@@ -24,11 +24,11 @@ process.env.TOPIC_RADAR_REFRESH_COOLDOWN_SECONDS = '0';
 
 const { createApp } = await import('../app.js');
 const { resetDashboardCache } = await import('../lib/dashboard.js');
-const { REGIONS, BRAND24_URL, SNAPSHOT_PATH } = await import('../lib/config.js');
+const { REGIONS, BRAND24_URL, SNAPSHOT_PATH, GLOBALTRENDRADAR_URL, getDayTrendsUrl } = await import('../lib/config.js');
 const { readFile } = await import('node:fs/promises');
 
 const brand24Html = await readFile(path.join(fixturesDir, 'brand24.html'), 'utf8');
-const regionHtml = {};
+const supplementHtml = {};
 for (const region of REGIONS) {
   const file = {
     worldwide: 't24-worldwide.html',
@@ -37,8 +37,10 @@ for (const region of REGIONS) {
     japan: 't24-japan.html',
     india: 't24-india.html',
   }[region.id];
-  regionHtml[region.url] = await readFile(path.join(fixturesDir, file), 'utf8');
+  supplementHtml[region.url] = await readFile(path.join(fixturesDir, file), 'utf8');
+  supplementHtml[getDayTrendsUrl(region.id)] = await readFile(path.join(fixturesDir, 'getdaytrends.html'), 'utf8');
 }
+supplementHtml[GLOBALTRENDRADAR_URL] = await readFile(path.join(fixturesDir, 'globaltrendradar.html'), 'utf8');
 
 const originalFetch = globalThis.fetch;
 let calls = [];
@@ -48,10 +50,10 @@ globalThis.fetch = async (url, init) => {
   const href = String(url);
   // Pass through everything that is not a source URL (e.g. the test client
   // itself calling the local server).
-  if (href !== BRAND24_URL && !(href in regionHtml)) return originalFetch(href, init);
+  if (href !== BRAND24_URL && !(href in supplementHtml)) return originalFetch(href, init);
   calls.push(href);
   if (failAll) throw new Error('simulated network failure');
-  const html = href === BRAND24_URL ? brand24Html : regionHtml[href];
+  const html = href === BRAND24_URL ? brand24Html : supplementHtml[href];
   if (html == null) throw new Error(`unexpected url ${href}`);
   return {
     ok: true,
@@ -98,23 +100,25 @@ test('GET /api/dashboard builds the dashboard from fixtures', async () => {
   assert.equal(data.cache.hit, false);
   assert.equal(data.boards.global.trends.length, 202);
   assert.equal(data.sources.trends24.totalTrends, 250);
-  assert.equal(calls.length, 6, '5 regions + brand24');
+  assert.equal(data.sources.getdaytrends.ok, true);
+  assert.equal(data.sources.globaltrendradar.ok, true);
+  assert.equal(calls.length, 12, '6 primary + 5 getdaytrends + 1 catalog');
 });
 
 test('refresh flag parsing: 1/true/yes refresh, 0/absent use cache', async () => {
   reset();
   await fetch(`${base}/api/dashboard`);
-  assert.equal(calls.length, 6);
+  assert.equal(calls.length, 12);
 
   // refresh=0 must NOT bypass the cache.
   const cached = await fetch(`${base}/api/dashboard?refresh=0`);
   assert.equal((await cached.json()).cache.hit, true);
-  assert.equal(calls.length, 6, 'refresh=0 does not refetch');
+  assert.equal(calls.length, 12, 'refresh=0 does not refetch');
 
   // refresh=TRUE (case-insensitive) bypasses the cache.
   const refreshed = await fetch(`${base}/api/dashboard?refresh=TRUE`);
   assert.equal((await refreshed.json()).cache.hit, false);
-  assert.equal(calls.length, 12, 'refresh=TRUE refetched all 6 URLs');
+  assert.equal(calls.length, 24, 'refresh=TRUE refetched all 12 URLs');
 });
 
 test('refresh cooldown degrades extra ?refresh=1 requests to cache reads', async () => {
@@ -123,20 +127,20 @@ test('refresh cooldown degrades extra ?refresh=1 requests to cache reads', async
   try {
     // First forced refresh goes through and starts the cooldown window.
     await fetch(`${base}/api/dashboard?refresh=1`);
-    assert.equal(calls.length, 6);
+    assert.equal(calls.length, 12);
 
     const withinCooldown = await fetch(`${base}/api/dashboard?refresh=1`);
     const body = await withinCooldown.json();
     assert.equal(body.cache.hit, true, 'cooldown request served from cache');
     assert.equal(body.cache.stale, false);
-    assert.equal(calls.length, 6, 'cooldown prevents a second live crawl');
+    assert.equal(calls.length, 12, 'cooldown prevents a second live crawl');
   } finally {
     process.env.TOPIC_RADAR_REFRESH_COOLDOWN_SECONDS = '0';
   }
 
   // Cooldown disabled again → refresh crawls.
   await fetch(`${base}/api/dashboard?refresh=1`);
-  assert.equal(calls.length, 12);
+  assert.equal(calls.length, 24);
 });
 
 test('unknown /api path returns JSON 404, unknown static path returns text 404', async () => {

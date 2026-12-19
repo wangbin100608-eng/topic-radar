@@ -514,9 +514,12 @@ export function buildGlobalBoard(regionResults) {
 /**
  * @param {Array<{region: object, snapshots: Array}>} regionResults — one per
  *   source region (failed regions have an empty snapshots array).
+ * @param {object} [supplements] — optional supplementary sources.
+ * @param {Record<string, Map<string, number>>} [supplements.getdaytrends] —
+ *   per region id, a Map of normalized trend name → 24h tweet volume.
  * @returns {{ boards: Record<string, object>, dataTimestamp: string|null }}
  */
-export function buildBoards(regionResults) {
+export function buildBoards(regionResults, supplements = {}) {
   const byId = new Map((regionResults || []).map((r) => [r.region.id, r]));
   const active = REGIONS.map((region) => byId.get(region.id)).filter(
     (r) => r && r.snapshots && r.snapshots.length,
@@ -531,6 +534,17 @@ export function buildBoards(regionResults) {
     boards[region.id] = buildRegionalBoard(region, r?.snapshots || []);
   }
 
+  const gdtMaps = supplements?.getdaytrends || {};
+  const worldwideMap = gdtMaps.worldwide || null;
+  for (const [boardId, board] of Object.entries(boards)) {
+    // Volume enrichment happens after heat/sharePct are computed, so those
+    // stay pure trends24.in 口径; only a null 讨论量 gets filled from
+    // getdaytrends (24h tweet volume), always labeled via volumeSource.
+    const volumeMap =
+      boardId === 'global' ? worldwideMap : gdtMaps[boardId] || worldwideMap;
+    enrichWithVolumes(board, volumeMap, boardId === 'global' ? gdtMaps : null);
+  }
+
   let dataTimestamp = null;
   for (const r of active) {
     const latest = r.snapshots[r.snapshots.length - 1];
@@ -538,4 +552,29 @@ export function buildBoards(regionResults) {
     if (!dataTimestamp || iso > dataTimestamp) dataTimestamp = iso;
   }
   return { boards, dataTimestamp };
+}
+
+/**
+ * Fill missing 讨论量 from a getdaytrends volume map and stamp the口径.
+ * `fallbackMapsByRegion` (global board only) lets a trend fall back to its
+ * primary region's getdaytrends page when it is not on the worldwide page.
+ */
+function enrichWithVolumes(board, volumeMap, fallbackMapsByRegion) {
+  for (const trend of board.trends || []) {
+    if (trend.stats.mentions != null) {
+      trend.stats.volumeSource = 'trends24';
+      continue;
+    }
+    const key = normalizeKey(trend.name);
+    let volume = volumeMap?.get(key) ?? null;
+    if (volume == null && fallbackMapsByRegion && trend.primaryRegion) {
+      volume = fallbackMapsByRegion[trend.primaryRegion]?.get(key) ?? null;
+    }
+    if (volume != null) {
+      trend.stats.mentions = volume;
+      trend.stats.volumeSource = 'getdaytrends';
+    } else {
+      trend.stats.volumeSource = null;
+    }
+  }
 }

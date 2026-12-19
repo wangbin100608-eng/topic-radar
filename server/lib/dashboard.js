@@ -6,11 +6,15 @@ import fs from 'node:fs/promises';
 import { fetchText } from './fetch.js';
 import { parseTrends24 } from './parse-trends24.js';
 import { parseBrand24 } from './parse-brand24.js';
+import { parseGetDayTrends } from './parse-getdaytrends.js';
+import { parseGlobalTrendRadar } from './parse-globaltrendradar.js';
 import { buildBoards } from './boards.js';
 import { buildSources } from './sources.js';
 import {
   REGIONS,
   BRAND24_URL,
+  GLOBALTRENDRADAR_URL,
+  getDayTrendsUrl,
   CACHE_TTL_SECONDS,
   STALE_CACHE_TTL_SECONDS,
   FAILURE_CACHE_TTL_SECONDS,
@@ -87,6 +91,66 @@ async function fetchBrand() {
   }
 }
 
+/**
+ * Supplementary sources — optional, never affect dashboard.ok.
+ */
+
+async function fetchGetDayTrends(region) {
+  const started = Date.now();
+  const url = getDayTrendsUrl(region.id);
+  try {
+    const html = await fetchText(url, {
+      timeoutMs: FETCH_TIMEOUT_MS,
+      retries: FETCH_RETRIES,
+    });
+    const { trends } = parseGetDayTrends(html);
+    if (!trends.length) throw new Error('no getdaytrends trends found in HTML');
+    return { region, url, trends, ok: true, latencyMs: Date.now() - started, error: null };
+  } catch (error) {
+    return { region, url, trends: [], ok: false, latencyMs: Date.now() - started, error: String(error?.message || error) };
+  }
+}
+
+async function fetchGlobalTrendRadar() {
+  const started = Date.now();
+  try {
+    const html = await fetchText(GLOBALTRENDRADAR_URL, {
+      timeoutMs: FETCH_TIMEOUT_MS,
+      retries: FETCH_RETRIES,
+    });
+    const parsed = parseGlobalTrendRadar(html);
+    if (!parsed.regions.length) throw new Error('globaltrendradar catalog contained no regions');
+    return { parsed, latencyMs: Date.now() - started, error: null };
+  } catch (error) {
+    return {
+      parsed: null,
+      latencyMs: Date.now() - started,
+      error: String(error?.message || error),
+    };
+  }
+}
+
+function buildGetDayTrendsMaps(results) {
+  const maps = {};
+  for (const r of results || []) {
+    if (!r.ok) continue;
+    maps[r.region.id] = new Map(
+      r.trends.filter((t) => t.volume != null).map((t) => [t.key, t.volume]),
+    );
+  }
+  return maps;
+}
+
+function countFilledVolumes(boards) {
+  let filled = 0;
+  for (const board of Object.values(boards || {})) {
+    for (const trend of board.trends || []) {
+      if (trend.stats?.volumeSource === 'getdaytrends') filled += 1;
+    }
+  }
+  return filled;
+}
+
 async function loadSnapshot() {
   try {
     const raw = await fs.readFile(SNAPSHOT_PATH, 'utf8');
@@ -147,7 +211,7 @@ async function persistSnapshot(response) {
   }
 }
 
-function failureResponse(regionResults, brand, trendsLatency) {
+function failureResponse(regionResults, brand, trendsLatency, gdtResults, gtr) {
   const emptyResults = REGIONS.map(
     (region) => regionResults.find((r) => r.region.id === region.id) || {
       region,
@@ -163,7 +227,13 @@ function failureResponse(regionResults, brand, trendsLatency) {
     generatedAt: new Date().toISOString(),
     dataTimestamp: null,
     cache: { hit: false, ttlSeconds: CACHE_TTL_SECONDS, stale: false },
-    sources: buildSources({ regionResults: emptyResults, brand, trendsLatency }),
+    sources: buildSources({
+      regionResults: emptyResults,
+      brand,
+      trendsLatency,
+      getdaytrends: { results: gdtResults || [], latencyMs: (gdtResults || []).reduce((s, r) => Math.max(s, r.latencyMs || 0), 0) },
+      globaltrendradar: gtr,
+    }),
     boards,
     error: 'All live sources failed and no snapshot is available',
   };
@@ -172,7 +242,15 @@ function failureResponse(regionResults, brand, trendsLatency) {
 async function refreshLive() {
   const startedAt = Date.now();
 
-  const settled = await Promise.allSettled([fetchBrand(), ...REGIONS.map(fetchRegion)]);
+  // Primary sources: brand24 + 5 trends24 regions. Supplements: getdaytrends
+  // (5 region pages, 24h volumes) + globaltrendradar (source catalog). All in
+  // one parallel round; supplement failures never affect dashboard.ok.
+  const settled = await Promise.allSettled([
+    fetchBrand(),
+    ...REGIONS.map(fetchRegion),
+    ...REGIONS.map(fetchGetDayTrends),
+    fetchGlobalTrendRadar(),
+  ]);
 
   const brand =
     settled[0].status === 'fulfilled'
@@ -191,6 +269,19 @@ async function refreshLive() {
     };
   });
 
+  const gdtOffset = 1 + REGIONS.length;
+  const gdtResults = REGIONS.map((region, index) => {
+    const s = settled[gdtOffset + index];
+    if (s.status === 'fulfilled') return s.value;
+    return { region, url: getDayTrendsUrl(region.id), trends: [], ok: false, latencyMs: 0, error: String(s.reason?.message || s.reason) };
+  });
+
+  const gtrIndex = gdtOffset + REGIONS.length;
+  const gtr =
+    settled[gtrIndex].status === 'fulfilled'
+      ? settled[gtrIndex].value
+      : { parsed: null, latencyMs: 0, error: String(settled[gtrIndex].reason?.message || settled[gtrIndex].reason) };
+
   const trendsLatency = Date.now() - startedAt;
   const anyRegionOk = regionResults.some((r) => r.ok && r.snapshots.length);
 
@@ -204,18 +295,28 @@ async function refreshLive() {
       cache = { value: stale, expiresAt: Date.now() + STALE_CACHE_TTL_SECONDS * 1000 };
       return stale;
     }
-    const failure = failureResponse(regionResults, brand, trendsLatency);
+    const failure = failureResponse(regionResults, brand, trendsLatency, gdtResults, gtr);
     cache = { value: failure, expiresAt: Date.now() + FAILURE_CACHE_TTL_SECONDS * 1000 };
     return failure;
   }
 
-  const { boards, dataTimestamp } = buildBoards(regionResults);
+  const gdtMaps = buildGetDayTrendsMaps(gdtResults);
+  const { boards, dataTimestamp } = buildBoards(regionResults, { getdaytrends: gdtMaps });
+  const filledCounts = countFilledVolumes(boards);
+  const gdtLatency = Math.max(0, ...gdtResults.map((r) => r.latencyMs || 0));
+
   const response = {
     ok: true,
     generatedAt: new Date().toISOString(),
     dataTimestamp,
     cache: { hit: false, ttlSeconds: CACHE_TTL_SECONDS, stale: false },
-    sources: buildSources({ regionResults, brand, trendsLatency }),
+    sources: buildSources({
+      regionResults,
+      brand,
+      trendsLatency,
+      getdaytrends: { results: gdtResults, latencyMs: gdtLatency, filledCounts },
+      globaltrendradar: gtr,
+    }),
     boards,
   };
 

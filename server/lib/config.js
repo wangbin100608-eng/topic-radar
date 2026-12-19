@@ -10,6 +10,27 @@ export const FAILURE_CACHE_TTL_SECONDS = 30;
 export const FETCH_TIMEOUT_MS = 12000;
 export const FETCH_RETRIES = 1;
 export const BRAND24_URL = 'https://brand24.com/twitter-monitoring/';
+export const GLOBALTRENDRADAR_URL = 'https://www.globaltrendradar.com/';
+
+/**
+ * Supplementary source: getdaytrends.com has one "Now" page per region with
+ * 50 trends and 24h tweet volumes. Region ids match REGIONS above; the
+ * worldwide page is the site root.
+ */
+export const GETDAYTRENDS_BASE_URL = 'https://getdaytrends.com/';
+export const GETDAYTRENDS_REGION_PATHS = {
+  worldwide: '',
+  'united-states': 'united-states/',
+  'united-kingdom': 'united-kingdom/',
+  japan: 'japan/',
+  india: 'india/',
+};
+
+export function getDayTrendsUrl(regionId) {
+  const path = GETDAYTRENDS_REGION_PATHS[regionId];
+  if (path == null) throw new Error(`unknown getdaytrends region: ${regionId}`);
+  return `${GETDAYTRENDS_BASE_URL}${path}`;
+}
 
 /**
  * Region order matters: it is the priority order used for tie-breaking display

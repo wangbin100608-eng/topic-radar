@@ -92,6 +92,34 @@ approximates that metric from trends24.in data; `false` means we do not have
 the data and do not invent it. `metricPresence` (all 12 names found on the
 page) is exposed via `/api/source`.
 
+### getdaytrends.com (volume supplement, optional)
+
+Pages: `/` (worldwide), `/united-states/`, `/united-kingdom/`, `/japan/`,
+`/india/` — same region ids as trends24. Each "Now" page is a ranked table of
+50 trends; a row is an anchor to `/trend/<slug>/` optionally followed by a
+24h volume text like `16.6K tweets` / `245.3K tweets`.
+
+- Parsed with regex only. Ranks are document order; "View details" anchors
+  (same trend URL) are deduped; navigation anchors never match (a trend link
+  must have a slug after `/trend/`).
+- Volume parsing accepts decimal + K/M/B suffix and comma groups
+  (`parseDayVolume`). Rows without a volume stay `null` — never invented.
+- Mode is `volume-supplement`: it is NOT the primary source. Its volumes only
+  fill `stats.mentions` where trends24's count is blank, stamped
+  `stats.volumeSource = "getdaytrends"`; trends24 counts always win.
+  Heat/sharePct are computed before the fill, so they stay trends24-only.
+- All 5 pages + the catalog below are fetched in the same parallel round as
+  the primary sources; any supplement failure only means fewer fills.
+
+### globaltrendradar.com (source catalog, optional)
+
+`mode: "source-catalog"` — a navigation site curating ~82 candidate signal
+sources in 10 region sections, NOT trend data. The parser extracts region
+headings (`h2`, e.g. `GLOBAL · 全球` → code `GL`), tool names (`h3`),
+descriptions (first `<p>`) and tag spans. The catalog drives the
+"候选信号源目录" section of the 数据口径 dialog; it never contributes numbers
+to boards.
+
 ## Board and trend computation
 
 All numbers come from the scraped snapshots. No fake trends.
@@ -216,7 +244,11 @@ outside `node_modules`; cross-platform, no shell glob):
   guard (partial refresh never overwrites a fuller snapshot), cold-start
   priming from disk, stale snapshot fallback, all-fail/no-snapshot shape. Uses
   a fake `fetch` and a temp snapshot directory (env `TOPIC_RADAR_DATA_DIR` /
-  `TOPIC_RADAR_SNAPSHOT_PATH`);
+  `TOPIC_RADAR_SNAPSHOT_PATH`), getdaytrends volume fills + volumeSource
+  stamps, supplement failure isolation;
+- supplements: `parse-getdaytrends.test.js` covers the getdaytrends parser
+  (volume formats, order, dedupe, UI-anchor filtering, garbage tolerance) and
+  the globaltrendradar catalog parser (regions/codes/tools/tags);
 - HTTP layer (`app.test.js`): health/dashboard routes, refresh flag parsing,
   refresh cooldown, JSON vs text 404s, security headers, static cache rules
   (fonts immutable), stale fallback through the server;
@@ -226,7 +258,8 @@ outside `node_modules`; cross-platform, no shell glob):
   growth-window hours, honesty when numbers are unknown.
 
 Fixtures in `server/fixtures/` are copies of real pages downloaded on
-2026-12-18 (worldwide, US, UK, JP, IN + brand24). They are test data only; the
+2026-12-18 (worldwide, US, UK, JP, IN + brand24) plus representative
+getdaytrends/globaltrendradar pages. They are test data only; the
 running server always fetches live.
 
 ## verify-api

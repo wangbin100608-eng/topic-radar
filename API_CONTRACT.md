@@ -19,6 +19,8 @@ Endpoints:
    Each page has 24 hourly timeline snapshots × 50 trends. Parse with regex; do not depend on cheerio.
    Trend links point to `https://twitter.com/search?q=...`.
 2. `https://brand24.com/twitter-monitoring/` — extract title, h1, meta description, stats, and confirm presence of monitoring metric names. This is a metric-framework source, not a live mention API. Be explicit in the UI/API: `mode: "metric-framework"`.
+3. `https://getdaytrends.com/` — volume supplement, `mode: "volume-supplement"`. One "Now" page per region (`/`, `/united-states/`, `/united-kingdom/`, `/japan/`, `/india/` — same region ids as trends24), each a ranked table of 50 trends with a 24h tweet-volume string (`16.6K tweets`, `245.3K tweets`); rows without a measured volume have none. Parse with regex; rows without volume stay `null`, never invented. Optional source: failure never affects `ok`.
+4. `https://www.globaltrendradar.com/` — source catalog, `mode: "source-catalog"`. The homepage curates ~82 candidate signal sources (YouTube, TikTok, Reddit, 微博热搜, GitHub Trending, …) grouped into 10 region sections (`h2` = region name, `h3` = tool name, description + tags). Used ONLY to drive the candidate-source directory in the UI; it is not trend data and never contributes numbers.
 
 ## Response shape
 
@@ -67,6 +69,33 @@ Endpoints:
       "features": ["Real-time alerts", "12+ filters", "..."],
       "latencyMs": 500,
       "error": null
+    },
+    "getdaytrends": {
+      "ok": true,
+      "label": "GetDayTrends",
+      "url": "https://getdaytrends.com/",
+      "mode": "volume-supplement",
+      "regions": [
+        { "id": "united-states", "label": "美国", "url": "https://getdaytrends.com/united-states/", "trends": 50, "withVolume": 28, "ok": true, "latencyMs": 430, "error": null }
+      ],
+      "totalTrends": 250,
+      "withVolume": 121,
+      "filledCounts": 37,
+      "latencyMs": 800,
+      "error": null
+    },
+    "globaltrendradar": {
+      "ok": true,
+      "label": "GlobalTrendRadar",
+      "url": "https://www.globaltrendradar.com/",
+      "mode": "source-catalog",
+      "regionCount": 10,
+      "toolCount": 82,
+      "catalog": [
+        { "code": "GL", "name": "GLOBAL · 全球", "tools": [ { "name": "GitHub Trending", "description": "开源项目、AI 框架和开发趋势。", "tags": ["AI", "热点"] } ] }
+      ],
+      "latencyMs": 400,
+      "error": null
     }
   },
   "boards": {
@@ -114,7 +143,8 @@ Global = union of current (newest snapshot) trends across all five source pages,
     "durationHours": 6,
     "appearances": 6,
     "sentiment": "neutral",
-    "event": "加速中"
+    "event": "加速中",
+    "volumeSource": "trends24"
   },
   "series": [
     { "t": "ISO", "rank": 9, "count": 12000 }
@@ -131,7 +161,9 @@ Global = union of current (newest snapshot) trends across all five source pages,
 
 Rules:
 - Normalization for dedupe: lowercase, trim, collapse whitespace, strip leading `#` for id; display name from first/latest occurrence. Keep original text safe (plain text, no HTML).
-- `mentions` = latest numeric count (sum across regions for global). If unknown, `null`; never invent. `sharePct` = trend count / sum of numeric counts on that board * 100 (1 decimal). If unknown, null.
+- `mentions` = latest numeric count (sum across regions for global). If unknown, `null`; never invent. When trends24's count is blank and getdaytrends has a 24h volume for that trend, `mentions` is filled from getdaytrends and `stats.volumeSource = "getdaytrends"`; otherwise `volumeSource` is `"trends24"` when a count exists, else `null`. The fill happens AFTER heat/sharePct computation, so those stay pure trends24.in 口径 (never mixed).
+- `volumeSource`: `"trends24"` (per-snapshot data-count) | `"getdaytrends"` (24h cumulative volume, different 口径 — UI must label it) | `null` (unknown).
+- `sharePct` = trend count / sum of numeric counts on that board * 100 (1 decimal), computed from trends24 counts only. If unknown, null.
 - `growthPct`: latest count vs ~6 snapshots earlier (or earliest available); null when not computable. `rankDelta` = previous rank - current rank (positive = up) from trend's own series; 0 if new.
 - `bestRank`: best rank seen across series/regions. `appearances`: number of snapshots present; `durationHours` = round((lastSeen-firstSeen)/3600000), at least 1.
 - `event`: `新上榜` (appearances <= 1 or first seen within latest 2 snapshots), `加速中` (growthPct >= 25 or rankDelta >= 3), `高位` (bestRank <= 3), `回落` (growthPct <= -10 or rankDelta <= -3), else `平稳`.
@@ -161,6 +193,7 @@ Definitions in Chinese; `name` is the English Brand24 term. `features` from page
 - Security headers on every response: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'`.
 - Static caching: `fonts/` files get `Cache-Control: public, max-age=31536000, immutable`; html/js/css get `no-cache, no-store, must-revalidate`.
 - All numbers must be derived from actual scraped data. No hardcoded fake trends.
+- Supplements (getdaytrends ×5, globaltrendradar ×1) are fetched in the same parallel round as the primary sources but are optional: their failure must not affect `dashboard.ok`, board contents (except count fills), or the persist guard (which counts trends24 regions only).
 - The `why` growth line uses real elapsed hours between the two series points the growth number compares (timestamp-derived), never a point count — snapshots can be missed, so points ≠ hours.
 - Trend `id`: slug of the normalized name; when distinct names share a slug, every member gets a stable key-derived hash suffix (`slug-<fnv1a7>`), so ids do not depend on region iteration order.
 - Tests: `npm test` should run parser tests against fixtures (copy the 5 HTML pages into `server/fixtures/` or parse minimal fixture strings) and assert 24 snapshots, 50 items, brand24 stats, board sorting, no null crashes. Add `scripts/verify-api.mjs` that fetches live and prints summary.
