@@ -33,9 +33,21 @@ npm start
 环境要求：Node.js 20+。生产依赖：`express` + `compression`。
 
 ```bash
-npm test          # 49 个后端测试（解析、分类、榜单、缓存/回退）
+npm test          # 后端 + 前端纯逻辑测试（解析、分类、榜单、缓存/回退、HTTP 路由、选题包）
 npm run verify    # 自动启停服务并打印 live 摘要
 ```
+
+## 环境变量
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `PORT` | `4317` | 监听端口 |
+| `HOST` | `127.0.0.1` | 监听地址（部署时可用 `0.0.0.0`） |
+| `TOPIC_RADAR_DATA_DIR` | `./data` | 快照目录（测试用） |
+| `TOPIC_RADAR_SNAPSHOT_PATH` | `$DATA_DIR/snapshot.json` | 快照文件路径（测试用） |
+| `TOPIC_RADAR_REFRESH_COOLDOWN_SECONDS` | `15` | 强制刷新（`?refresh=1`）按客户端的最小间隔，`0` 关闭 |
+
+CI 在每次 push / PR 上自动跑 `npm test`（Node 20 与 22，见 `.github/workflows/ci.yml`）。
 
 ## 它做了什么
 
@@ -88,13 +100,14 @@ topic-radar/
 ├── public/                 # 零构建前端（HTML/CSS/ESM）
 │   ├── index.html
 │   ├── styles.css
-│   ├── app.js
+│   ├── app.js              # 视图与交互（DOM 层）
+│   ├── pack-core.js        # 纯逻辑：转义/格式化/定位匹配/选题包（node:test 覆盖）
 │   └── fonts/              # Devanagari / Arabic / Thai 本地字体
 ├── server/
-│   ├── index.js            # 入口：4317，预热缓存
+│   ├── index.js            # 入口：4317，快照预热 + 后台刷新
 │   ├── app.js              # /api/health /api/dashboard /api/source + 静态资源
 │   ├── lib/                # 抓取、解析、分类、榜单合并、缓存/回退
-│   └── tests/              # node:test，49 项
+│   └── tests/              # node:test（含 HTTP 层与 pack-core 测试）
 ├── scripts/verify-api.mjs  # live 验证
 ├── data/snapshot.json      # 最近一次成功快照（离线回退）
 ├── screenshots/            # 桌面/移动/抽屉/口径弹窗截图
@@ -104,10 +117,13 @@ topic-radar/
 
 服务端：
 
-- `GET /api/dashboard`：300 秒内存缓存；`?refresh=1` 绕过缓存并做单飞合并。
+- `GET /api/dashboard`：300 秒内存缓存；`?refresh=1` 绕过缓存并做单飞合并，带按客户端的刷新冷却（默认 15 秒，见环境变量）。
 - 抓取超时 12s + 一次重试；五个地区并行，单个地区失败不影响其余。
+- 启动时先用 `data/snapshot.json` 立即填充缓存（标记 `stale=true`），后台再抓取最新数据，冷启动首个请求无需等待抓取。
+- 快照只在地区覆盖不降级时更新：某地区抓取失败时不会用残缺结果覆盖完整的回退快照。
 - 全部 live 失败时回退到 `data/snapshot.json`，响应标记 `cache.stale=true`。
-- 只监听 `127.0.0.1`，静态资源同源提供。
+- 响应带基础安全头（`X-Content-Type-Options` / `Referrer-Policy` / CSP）；字体静态资源长缓存（`immutable`）。
+- 只监听 `127.0.0.1`（可用 `HOST` 覆盖），静态资源同源提供。
 
 前端：
 

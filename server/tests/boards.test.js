@@ -8,6 +8,7 @@ import {
   computeHeat,
   determineEvent,
   computeGrowth,
+  computeGrowthWindowHours,
 } from '../lib/boards.js';
 import { loadFixtureBoards, parseRegionFixtures } from './helpers.js';
 
@@ -458,4 +459,94 @@ test('one failing region still yields a global board from the rest', () => {
   assert.equal(partial.japan.trends.length, 0);
   assert.equal(partial.global.trends.some((t) => t.regionCodes.includes('JP')), false);
   assert.ok(dt);
+});
+
+/* ------------------------------------------------------------------ */
+/* Growth window (hours from timestamps, not point count)              */
+/* ------------------------------------------------------------------ */
+
+test('computeGrowthWindowHours uses timestamps, capped at the lookback window', () => {
+  const hour = 3600;
+  // 2 points, 8 hours apart → 8 (a point-count would wrongly say 1).
+  assert.equal(
+    computeGrowthWindowHours([
+      { t: '2026-01-01T00:00:00Z', rank: 9, count: 100 },
+      { t: '2026-01-01T08:00:00Z', rank: 4, count: 200 },
+    ]),
+    8,
+  );
+  // More points than the lookback: window is the last-6 span, not all points.
+  assert.equal(
+    computeGrowthWindowHours(
+      Array.from({ length: 10 }, (_, i) => ({
+        t: new Date(Date.UTC(2026, 0, 1, i)).toISOString(),
+        rank: 9,
+        count: 100 + i,
+      })),
+    ),
+    6,
+  );
+  // Not computable cases.
+  assert.equal(computeGrowthWindowHours([{ t: '2026-01-01T00:00:00Z', rank: 1, count: 5 }]), null);
+  assert.equal(computeGrowthWindowHours([]), null);
+  assert.equal(
+    computeGrowthWindowHours([
+      { t: '2026-01-01T08:00:00Z', rank: 1, count: 5 },
+      { t: '2026-01-01T00:00:00Z', rank: 1, count: 5 },
+    ]),
+    null,
+  );
+});
+
+test('why text reports real elapsed hours when snapshots are missed', () => {
+  const base = 1700000000;
+  const region = REGIONS.find((r) => r.id === 'india');
+  const { boards: synth } = buildBoards([
+    {
+      region,
+      snapshots: [
+        makeSnap(base, [[3, 'Gap Trend', 100]]),
+        // The trend disappears for 7 snapshots, reappears 8 hours later.
+        makeSnap(base + 8 * 3600, [[2, 'Gap Trend', 200]]),
+      ],
+    },
+  ]);
+  const trend = synth[region.id].trends.find((t) => t.name === 'Gap Trend');
+  assert.equal(trend.stats.growthPct, 100);
+  assert.ok(trend.why.includes('较 8 小时前'), `why should say 8 hours: ${trend.why}`);
+});
+
+/* ------------------------------------------------------------------ */
+/* Stable ids for slug collisions                                      */
+/* ------------------------------------------------------------------ */
+
+test('slug collisions get stable key-derived ids regardless of region order', () => {
+  const hour = 3600;
+  const base = 1700000000;
+  const regionA = REGIONS.find((r) => r.id === 'united-states');
+  const regionB = REGIONS.find((r) => r.id === 'japan');
+  // "A&B" and "A-B" normalize differently but share the slug "a-b".
+  const snapsA = [makeSnap(base + hour, [[1, 'A&B', 500], [2, 'A-B', 300]])];
+  const snapsB = [makeSnap(base + hour, [[4, 'A&B', 200]])];
+
+  const first = buildBoards([
+    { region: regionA, snapshots: snapsA },
+    { region: regionB, snapshots: snapsB },
+  ]);
+  const second = buildBoards([
+    { region: regionB, snapshots: snapsB },
+    { region: regionA, snapshots: snapsA },
+  ]);
+
+  const idsOf = (built) =>
+    built.boards.global.trends
+      .filter((t) => ['A&B', 'A-B'].includes(t.name))
+      .map((t) => [t.name, t.id])
+      .sort((a, b) => a[0].localeCompare(b[0]));
+
+  const ids1 = idsOf(first);
+  const ids2 = idsOf(second);
+  assert.equal(ids1.length, 2);
+  assert.notEqual(ids1[0][1], ids1[1][1], 'colliding slugs must get distinct ids');
+  assert.deepEqual(ids1, ids2, 'ids must not depend on region iteration order');
 });

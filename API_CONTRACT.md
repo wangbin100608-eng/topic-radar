@@ -154,7 +154,13 @@ Definitions in Chinese; `name` is the English Brand24 term. `features` from page
 
 - Fetch with timeout (12s) and a browser-like UA; retry once per URL.
 - `Promise.allSettled`; if a region fails, board can be built from remaining regions; `sources.trends24.ok` true if at least one region works. Never crash.
-- On first successful refresh, persist the whole response to `data/snapshot.json`; if all live fetches fail, serve the last snapshot with `cache.stale = true`.
-- Cache TTL 300s in memory. `?refresh=1` bypasses and single-flights.
+- On a successful refresh, persist the whole response to `data/snapshot.json` — but only when its region coverage (count of ok regions in `sources.trends24.regions`) is not lower than the stored snapshot's. A partially-failed refresh must never degrade the fallback file.
+- On cold start the server seeds the in-memory cache from `data/snapshot.json` (`cache.stale = true`, 60s TTL) before the live prewarm finishes, so the first request is instant.
+- If all live fetches fail, serve the last snapshot with `cache.stale = true`.
+- Cache TTL 300s in memory. `?refresh=1` bypasses and single-flights. Forced refreshes are rate-limited per client IP (default 15s cooldown, `TOPIC_RADAR_REFRESH_COOLDOWN_SECONDS`, 0 disables); a request inside the cooldown degrades to a cache read.
+- Security headers on every response: `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'`.
+- Static caching: `fonts/` files get `Cache-Control: public, max-age=31536000, immutable`; html/js/css get `no-cache, no-store, must-revalidate`.
 - All numbers must be derived from actual scraped data. No hardcoded fake trends.
+- The `why` growth line uses real elapsed hours between the two series points the growth number compares (timestamp-derived), never a point count — snapshots can be missed, so points ≠ hours.
+- Trend `id`: slug of the normalized name; when distinct names share a slug, every member gets a stable key-derived hash suffix (`slug-<fnv1a7>`), so ids do not depend on region iteration order.
 - Tests: `npm test` should run parser tests against fixtures (copy the 5 HTML pages into `server/fixtures/` or parse minimal fixture strings) and assert 24 snapshots, 50 items, brand24 stats, board sorting, no null crashes. Add `scripts/verify-api.mjs` that fetches live and prints summary.

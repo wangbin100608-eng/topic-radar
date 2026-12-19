@@ -4,7 +4,7 @@
  * Node 20+ ESM, Express, default port 4317, host 127.0.0.1.
  */
 import { createApp } from './app.js';
-import { getDashboard } from './lib/dashboard.js';
+import { getDashboard, primeFromSnapshot } from './lib/dashboard.js';
 
 const port = Number(process.env.PORT) || 4317;
 const host = process.env.HOST || '127.0.0.1';
@@ -12,7 +12,17 @@ const host = process.env.HOST || '127.0.0.1';
 const app = createApp();
 const server = app.listen(port, host, () => {
   console.log(`[topic-radar] listening on http://${host}:${port}`);
-  // Warm the cache in the background so the first dashboard request is fast.
+  // Serve the last persisted snapshot immediately so the first request after a
+  // cold start is instant, then refresh live data in the background.
+  primeFromSnapshot()
+    .then((primed) => {
+      if (primed) console.log('[topic-radar] cache primed from data/snapshot.json (stale=true until refresh)');
+    })
+    .catch((error) => {
+      console.warn(`[topic-radar] snapshot prime failed: ${error?.message || error}`);
+    });
+  // Warm the cache with live data in the background so the first dashboard
+  // request after the seed expires gets fresh numbers without a crawl stall.
   getDashboard({ refresh: true })
     .then((data) => {
       const count = data?.boards?.global?.trends?.length ?? 0;

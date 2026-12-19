@@ -18,6 +18,41 @@ export function createApp() {
   app.set('etag', false);
   app.use(compression({ threshold: 1024 }));
 
+  // Basic security headers. There are no inline scripts (the only script tag
+  // is the module /app.js), so script-src 'self' holds; inline style
+  // attributes are used by generated markup, hence 'unsafe-inline' for style.
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'",
+    );
+    next();
+  });
+
+  // Forced refreshes (`?refresh=1`) trigger live crawls of 6 URLs. Rate-limit
+  // them per client IP so any visitor can't hammer trends24.in/brand24 through
+  // this server. Behind the Cloudflare tunnel every request shares one
+  // socket address, so in that deployment this is effectively a global
+  // cooldown — acceptable for a single-user dashboard. 0 disables.
+  const refreshCooldowns = new Map(); // ip -> last forced-refresh timestamp ms
+  function refreshAllowed(req) {
+    const cooldownSeconds = Number(process.env.TOPIC_RADAR_REFRESH_COOLDOWN_SECONDS ?? 15);
+    if (!Number.isFinite(cooldownSeconds) || cooldownSeconds <= 0) return true;
+    const now = Date.now();
+    const key = req.ip || 'unknown';
+    const last = refreshCooldowns.get(key) || 0;
+    if (now - last < cooldownSeconds * 1000) return false;
+    refreshCooldowns.set(key, now);
+    if (refreshCooldowns.size > 1000) {
+      for (const [ip, ts] of refreshCooldowns) {
+        if (now - ts > 60 * 60 * 1000) refreshCooldowns.delete(ip);
+      }
+    }
+    return true;
+  }
+
   app.get('/api/health', (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.json({
@@ -31,7 +66,10 @@ export function createApp() {
     try {
       const raw = req.query.refresh;
       const flag = Array.isArray(raw) ? raw[0] : raw;
-      const refresh = ['1', 'true', 'yes'].includes(String(flag ?? '').toLowerCase());
+      const wantsRefresh = ['1', 'true', 'yes'].includes(String(flag ?? '').toLowerCase());
+      // A request inside the cooldown degrades to a cache read instead of
+      // starting another live crawl.
+      const refresh = wantsRefresh && refreshAllowed(req);
       const data = await getDashboard({ refresh });
       res.set('Cache-Control', 'no-store');
       res.json(data);
@@ -58,7 +96,11 @@ export function createApp() {
     index: 'index.html',
     maxAge: 0,
     setHeaders(res, filePath) {
-      if (/\.(?:html|js|css)$/i.test(filePath)) {
+      // Font files never change: let browsers cache them hard (they were being
+      // re-fetched on every visit because etag is disabled globally).
+      if (/\.ttf$/i.test(filePath) || /[\\/]fonts[\\/]/i.test(filePath)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      } else if (/\.(?:html|js|css)$/i.test(filePath)) {
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       }
     },

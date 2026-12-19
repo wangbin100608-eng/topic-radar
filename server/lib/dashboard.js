@@ -98,8 +98,46 @@ async function loadSnapshot() {
   }
 }
 
+/**
+ * Coverage quality of a dashboard response: how many trends24 regions
+ * succeeded. Used so a partially-failed refresh never overwrites a fuller
+ * snapshot — the fallback file must keep the best-known coverage.
+ */
+function snapshotRegionCount(data) {
+  const regions = data?.sources?.trends24?.regions;
+  if (!Array.isArray(regions)) return 0;
+  return regions.filter((r) => r && r.ok).length;
+}
+
+/**
+ * Seed the in-memory cache from the persisted snapshot (without touching the
+ * network) so the first request after a cold start is instant. The background
+ * prewarm then replaces it with fresh live data. Returns true if seeded.
+ */
+export async function primeFromSnapshot() {
+  if (cache.value) return false;
+  const snapshot = await loadSnapshot();
+  if (!snapshot) return false;
+  cache = {
+    value: { ...snapshot, cache: { hit: true, ttlSeconds: CACHE_TTL_SECONDS, stale: true } },
+    expiresAt: Date.now() + STALE_CACHE_TTL_SECONDS * 1000,
+  };
+  return true;
+}
+
 async function persistSnapshot(response) {
   try {
+    // Data-honesty guard: only overwrite the fallback snapshot when this
+    // refresh has at least the same region coverage as the stored one.
+    // Otherwise one flaky region would silently degrade the fallback.
+    const existing = await loadSnapshot();
+    if (existing && snapshotRegionCount(response) < snapshotRegionCount(existing)) {
+      console.warn(
+        `[topic-radar] kept existing snapshot (${snapshotRegionCount(existing)} regions ok); ` +
+        `refresh only had ${snapshotRegionCount(response)} — not overwriting fallback`,
+      );
+      return;
+    }
     await fs.mkdir(DATA_DIR, { recursive: true });
     const tmp = `${SNAPSHOT_PATH}.${process.pid}.tmp`;
     await fs.writeFile(tmp, JSON.stringify(response, null, 2), 'utf8');

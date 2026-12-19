@@ -19,7 +19,7 @@ const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'topic-radar-test-'));
 process.env.TOPIC_RADAR_DATA_DIR = tmpDir;
 process.env.TOPIC_RADAR_SNAPSHOT_PATH = path.join(tmpDir, 'snapshot.json');
 
-const { getDashboard, resetDashboardCache, getLastMetricPresence } = await import('../lib/dashboard.js');
+const { getDashboard, resetDashboardCache, getLastMetricPresence, primeFromSnapshot } = await import('../lib/dashboard.js');
 const { REGIONS, BOARD_REGION_IDS, BRAND24_URL, SNAPSHOT_PATH } = await import('../lib/config.js');
 const { readFile } = await import('node:fs/promises');
 
@@ -148,11 +148,17 @@ test('one failing region does not crash: global built from remaining regions', a
   // Retried once: UK URL appears twice, the other URLs once.
   assert.equal(calls.filter((u) => u === uk.url).length, 2);
   assert.equal(calls.filter((u) => u !== uk.url).length, 5);
+
+  // Snapshot guard: the partially-failed refresh must NOT overwrite the
+  // stored 5-region fallback snapshot.
+  const afterFailure = JSON.parse(await fs.readFile(SNAPSHOT_PATH, 'utf8'));
+  assert.equal(afterFailure.sources.trends24.regions.filter((r) => r.ok).length, 5);
+  assert.equal(afterFailure.boards.global.trends.length, 202);
 });
 
 test('all live fetches failing serves the persisted snapshot with stale=true', async () => {
-  // Restore a full 5-region snapshot first (the previous test persisted a
-  // 4-region snapshot after the UK failure).
+  // The UK-failure refresh above kept the stored 5-region snapshot (persist
+  // guard), so the fallback file here is already the full one.
   resetDashboardCache();
   calls = [];
   failAll = false;
@@ -207,4 +213,33 @@ test('all live fetches failing with no snapshot returns ok=false and empty board
   assert.ok(d.sources.brand24.error);
   assert.ok(d.error);
   assert.equal(calls.length, 12);
+});
+
+test('primeFromSnapshot seeds the cache from disk without any network fetch', async () => {
+  // Produce a fresh snapshot on disk first.
+  resetDashboardCache();
+  calls = [];
+  failAll = false;
+  failUrls.clear();
+  const fresh = await getDashboard({ refresh: true });
+  assert.equal(fresh.ok, true);
+  const persisted = JSON.parse(await fs.readFile(SNAPSHOT_PATH, 'utf8'));
+  assert.equal(persisted.boards.global.trends.length, 202);
+
+  // Simulate a cold start: empty cache, then prime from disk.
+  resetDashboardCache();
+  calls = [];
+  const primed = await primeFromSnapshot();
+  assert.equal(primed, true);
+
+  const d = await getDashboard();
+  assert.equal(d.cache.hit, true);
+  assert.equal(d.cache.stale, true, 'primed data is marked stale until live refresh');
+  assert.equal(d.boards.global.trends.length, 202);
+  assert.equal(d.sources.trends24.ok, true);
+  assert.equal(calls.length, 0, 'priming must not touch the network');
+
+  // A second prime is a no-op because the cache already has a value.
+  assert.equal(await primeFromSnapshot(), false);
+  assert.equal(calls.length, 0);
 });
