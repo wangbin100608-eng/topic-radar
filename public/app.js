@@ -1633,6 +1633,46 @@ function bindEvents() {
       if (event.target === dialog) closeDialog(dialog);
     });
   });
+
+  // Robust outside-click close. Safari/Firefox can retarget backdrop clicks
+  // differently; pointerdown + a one-shot click suppression works everywhere.
+  let suppressClickHandler = null;
+  let suppressClickTimer = null;
+  const cleanupClickSuppression = () => {
+    if (suppressClickHandler) {
+      document.removeEventListener('click', suppressClickHandler, true);
+      suppressClickHandler = null;
+    }
+    if (suppressClickTimer) {
+      window.clearTimeout(suppressClickTimer);
+      suppressClickTimer = null;
+    }
+  };
+  const suppressNextClick = () => {
+    cleanupClickSuppression();
+    suppressClickHandler = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      cleanupClickSuppression();
+    };
+    document.addEventListener('click', suppressClickHandler, true);
+    // If no click follows (e.g. a drag), never block a later legitimate click.
+    suppressClickTimer = window.setTimeout(cleanupClickSuppression, 400);
+  };
+  document.addEventListener('pointerdown', (event) => {
+    const openDialogEl = document.querySelector('dialog[open]');
+    if (!openDialogEl) return;
+    const rect = openDialogEl.getBoundingClientRect();
+    const inside =
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom;
+    if (!inside) {
+      suppressNextClick();
+      closeDialog(openDialogEl);
+    }
+  }, true);
 }
 
 /* --------------------------------------------------------------------------
