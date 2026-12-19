@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="选题雷达：把 X 上正在起势的讨论，变成今天就能发的选题。数据来自 trends24.in 与 Brand24。">
+  <meta name="theme-color" content="#1b1915">
+  <title>选题雷达 · 今日爆款选题</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;600;700;900&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23191713'/%3E%3Ccircle cx='32' cy='32' r='21' fill='none' stroke='%23e25526' stroke-width='3' opacity='.45'/%3E%3Ccircle cx='32' cy='32' r='11' fill='none' stroke='%23e25526' stroke-width='3' opacity='.75'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23e25526'/%3E%3Cpath d='M32 32 48 16' stroke='%23e25526' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css?v=2">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-radar" viewBox="0 0 32 32">
+      <circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".35"/>
+      <circle cx="16" cy="16" r="7" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".6"/>
+      <path d="M16 16 25.5 6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      <circle cx="16" cy="16" r="2.6" fill="currentColor"/>
+      <circle cx="22.5" cy="9.5" r="1.5" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24">
+      <path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24">
+      <path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-external" viewBox="0 0 24 24">
+      <path d="M14 5h5v5M19 5l-8 8M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24">
+      <path d="M7 4.8h10a1 1 0 0 1 1 1V20l-6-3.6L6 20V5.8a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24">
+      <rect x="8" y="8" width="11" height="12" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.7"/>
+      <path d="M16 8V6.5A1.5 1.5 0 0 0 14.5 5h-8A1.5 1.5 0 0 0 5 6.5v9A1.5 1.5 0 0 0 6.5 17H8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-close" viewBox="0 0 24 24">
+      <path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24">
+      <path d="m7 9 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24">
+      <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
+      <path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24">
+      <path d="M12 2.8c.7 4.7 3.5 7.5 8.2 8.2-4.7.7-7.5 3.5-8.2 8.2-.7-4.7-3.5-7.5-8.2-8.2 4.7-.7 7.5-3.5 8.2-8.2Z" fill="currentColor"/>
+    </symbol>
+  </svg>
+
+  <div class="wire" role="status" aria-label="实时数据状态">
+    <div class="wire__inner">
+      <div class="wire__left">
+        <span class="wire__dot" aria-hidden="true"></span>
+        <span>实时信号</span>
+        <span class="wire__sep" aria-hidden="true"></span>
+        <span class="wire__brand">trends24.in × Brand24</span>
+      </div>
+      <div class="wire__ticker" id="wireTicker">正在连接 X 趋势…</div>
+      <div class="wire__right"><span id="wireTime">--</span></div>
+    </div>
+  </div>
+
+  <header class="site-header">
+    <div class="container site-header__inner">
+      <a class="brand" href="#top" aria-label="选题雷达首页">
+        <span class="brand__mark"><svg><use href="#i-radar"></use></svg></span>
+        <span class="brand__text"><strong>选题雷达</strong><small>topic radar</small></span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        <a class="nav__link is-active" href="#main">今日看板</a>
+        <button class="nav__link" id="openLibrary" type="button">选题库 <span class="nav__count" id="libraryCount">0</span></button>
+        <button class="nav__link" id="openSources" type="button">数据源</button>
+      </nav>
+      <div class="header-actions">
+        <span class="live-pill"><span class="live-pill__dot" aria-hidden="true"></span>实时</span>
+        <button class="btn btn--ghost btn--sm" id="refreshBtn" type="button">
+          <svg class="icon icon--sm"><use href="#i-refresh"></use></svg><span>刷新数据</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero container" id="top" aria-labelledby="heroTitle">
+      <div class="hero__copy">
+        <p class="dateline" id="dateline">正在读取今日数据…</p>
+        <h1 id="heroTitle">今日爆款选题</h1>
+        <p class="hero__lede">把 X 上正在起势的讨论，变成今天就能发的选题。先看数据，再动笔。</p>
+      </div>
+      <div class="hero__stats" aria-label="数据概览">
+        <div class="hero-stat"><span class="hero-stat__value" id="statRegions">--</span><span class="hero-stat__label">地区信号</span></div>
+        <div class="hero-stat"><span class="hero-stat__value" id="statSnapshots">--</span><span class="hero-stat__label">小时快照</span></div>
+        <div class="hero-stat"><span class="hero-stat__value" id="statTrends">--</span><span class="hero-stat__label">在榜话题</span></div>
+        <div class="hero-stat hero-stat--accent"><span class="hero-stat__value" id="statRising">--</span><span class="hero-stat__label">正在上涨</span></div>
+      </div>
+    </section>
+
+    <section class="brief container" aria-label="选题设置">
+      <div class="brief__group brief__group--position">
+        <div class="brief__label">我的定位</div>
+        <div class="chip-row" id="positionChips" role="group" aria-label="选择内容定位"></div>
+      </div>
+      <div class="brief__group brief__group--accounts">
+        <div class="brief__label">对标账号 <span class="hint">仅作语气参考</span></div>
+        <div class="chip-row" id="accountChips"></div>
+      </div>
+      <div class="brief__group brief__group--output">
+        <div class="brief__label">这次要出</div>
+        <div class="output-row">
+          <span class="output-count"><strong>6</strong> 小号帖</span>
+          <span class="output-count"><strong>1</strong> 大号长文</span>
+          <span class="output-count"><strong>1</strong> 视频</span>
+          <button class="btn btn--primary" id="generateBtn" type="button">
+            <svg class="icon icon--sm"><use href="#i-spark"></use></svg><span>出选题</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="sources container" id="sources" aria-labelledby="sourcesTitle">
+      <div class="section-head">
+        <div>
+          <p class="kicker">信号源</p>
+          <h2 id="sourcesTitle">今天用什么数据做判断</h2>
+        </div>
+        <button class="text-link" id="openSources2" type="button">查看数据口径 <svg class="icon icon--sm"><use href="#i-arrow"></use></svg></button>
+      </div>
+      <div class="source-grid" id="sourceGrid" aria-live="polite"></div>
+    </section>
+
+    <section class="workspace container" aria-label="趋势榜单与选题详情">
+      <div class="board">
+        <div class="board__head">
+          <div>
+            <p class="kicker">实时排名</p>
+            <h2 id="boardTitle">话题热度榜</h2>
+          </div>
+          <div class="board__controls">
+            <div class="tabs" role="tablist" id="filters" aria-label="筛选话题"></div>
+            <label class="select-wrap">
+              <span class="sr-only">选择地区</span>
+              <select id="regionSelect"></select>
+              <svg class="icon icon--sm"><use href="#i-chevron"></use></svg>
+            </label>
+          </div>
+        </div>
+        <div class="board__meta" id="boardMeta">正在加载榜单…</div>
+        <div class="trend-list" id="trendList" role="list" aria-live="polite">
+          <div class="skeleton-row"></div>
+          <div class="skeleton-row"></div>
+          <div class="skeleton-row"></div>
+          <div class="skeleton-row"></div>
+          <div class="skeleton-row"></div>
+        </div>
+        <div class="board__more" id="boardMore"></div>
+      </div>
+
+      <aside class="detail" id="detail" aria-label="话题详情">
+        <div class="detail__loading">
+          <div class="skeleton skeleton--line skeleton--short"></div>
+          <div class="skeleton skeleton--line skeleton--title"></div>
+          <div class="skeleton skeleton--line"></div>
+          <div class="skeleton skeleton--line"></div>
+          <div class="skeleton skeleton--block"></div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="method container" aria-label="从趋势到选题">
+      <div class="method__intro">
+        <p class="kicker">工作流</p>
+        <h2>从一条趋势，<br>到一份能发的选题。</h2>
+      </div>
+      <ol class="method__steps">
+        <li>
+          <span class="method__num">01</span>
+          <h3>抓趋势</h3>
+          <p>读取 trends24.in 五个地区页面的 24 小时快照，拿到真实的排名、讨论量与在榜时长。</p>
+        </li>
+        <li>
+          <span class="method__num">02</span>
+          <h3>读信号</h3>
+          <p>用 Brand24 的监测口径拆讨论量、声量份额、情绪、事件检测，再叠上你的内容定位。</p>
+        </li>
+        <li>
+          <span class="method__num">03</span>
+          <h3>出选题</h3>
+          <p>一键生成 6 条短帖、1 篇长文和 1 条视频脚本。所有数字都来自当次快照，不编造推文。</p>
+        </li>
+      </ol>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container site-footer__inner">
+      <div class="footer-brand">
+        <span class="brand__mark brand__mark--footer"><svg><use href="#i-radar"></use></svg></span>
+        <div>
+          <strong>选题雷达</strong>
+          <p>给内容操盘手的每日趋势简报。</p>
+        </div>
+      </div>
+      <div class="footer-links">
+        <a href="https://trends24.in/" target="_blank" rel="noreferrer">trends24.in <svg class="icon icon--xs"><use href="#i-external"></use></svg></a>
+        <a href="https://brand24.com/twitter-monitoring/" target="_blank" rel="noreferrer">Brand24 X 监测 <svg class="icon icon--xs"><use href="#i-external"></use></svg></a>
+        <button type="button" id="footerSources">数据说明</button>
+      </div>
+      <p class="footer-note">数据来自公开页面快照，仅作选题研究；未接入的平台已明确标注。情绪与选题角度为规则化估算，不代表 Brand24 官方分析。</p>
+    </div>
+  </footer>
+
+  <dialog class="sheet" id="packDialog" aria-labelledby="packTitle">
+    <div class="sheet__inner">
+      <header class="sheet__head">
+        <div>
+          <p class="kicker" id="packKicker">选题包</p>
+          <h2 id="packTitle">—</h2>
+          <p class="sheet__sub" id="packSub"></p>
+        </div>
+        <button class="icon-btn" type="button" data-close-dialog aria-label="关闭选题包"><svg><use href="#i-close"></use></svg></button>
+      </header>
+      <div class="sheet__body">
+        <div class="pack-tabs" role="tablist" id="packTabs" aria-label="选题包内容"></div>
+        <div id="packContent"></div>
+      </div>
+      <footer class="sheet__foot">
+        <button class="btn btn--primary" id="copyPackBtn" type="button"><svg class="icon icon--sm"><use href="#i-copy"></use></svg><span>复制全部</span></button>
+        <button class="btn btn--ghost" id="markDoneBtn" type="button"><svg class="icon icon--sm"><use href="#i-check"></use></svg><span>标记为已做</span></button>
+      </footer>
+    </div>
+  </dialog>
+
+  <dialog class="sheet sheet--narrow" id="libraryDialog" aria-labelledby="libraryTitle">
+    <div class="sheet__inner">
+      <header class="sheet__head">
+        <div>
+          <p class="kicker">你的工作台</p>
+          <h2 id="libraryTitle">选题库</h2>
+          <p class="sheet__sub">收藏和已做的选题会保存在这台设备上。</p>
+        </div>
+        <button class="icon-btn" type="button" data-close-dialog aria-label="关闭选题库"><svg><use href="#i-close"></use></svg></button>
+      </header>
+      <div class="sheet__body" id="libraryBody"></div>
+    </div>
+  </dialog>
+
+  <dialog class="modal" id="sourceDialog" aria-labelledby="sourceTitle">
+    <div class="modal__inner">
+      <header class="modal__head">
+        <div>
+          <p class="kicker">数据口径</p>
+          <h2 id="sourceTitle">这些数字是怎么来的</h2>
+        </div>
+        <button class="icon-btn" type="button" data-close-dialog aria-label="关闭数据说明"><svg><use href="#i-close"></use></svg></button>
+      </header>
+      <div class="modal__body" id="sourceBody"></div>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/app.js?v=2"></script>
+</body>
+</html>
