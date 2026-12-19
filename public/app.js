@@ -16,7 +16,7 @@ import {
   buildOriginNote,
   buildOriginLinks,
   buildPack,
-} from './pack-core.js';
+} from './pack-core.js?v=7';
 
 const LS = {
   tags: 'topic-radar:tags:v1',
