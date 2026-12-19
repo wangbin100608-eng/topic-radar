@@ -186,6 +186,113 @@ export function categoryFocus(trend) {
   }
 }
 
+/* -------------------------------------------------------------------------- */
+/* 起源与详情                                                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 分类背景(推断,不是事实):该类话题通常由什么引发。
+ * 措辞用「通常」,并提醒用户通过搜索核实具体起因。
+ */
+const CATEGORY_ORIGIN_HINTS = {
+  ai: '新模型或工具的发布与更新、实测对比、以及行业新闻的连锁讨论',
+  gaming: '版本更新、赛事与直播热议、或新作发售',
+  music: '新歌或专辑上线、演出与颁奖动态、以及粉丝应援活动',
+  sports: '正在进行的比赛、赛果与争议判罚、转会或伤病消息',
+  film: '新作上线、预告片发布、口碑与奖项讨论',
+  society: '突发新闻、司法或政策进展、以及媒体集中报道',
+  business: '公司公告、财报与产品发布、价格或市场波动',
+  life: '节日与周期性话题(如周末问候)、共鸣型互动或挑战',
+  other: '圈内梗、突发小事或需要结合搜索确认的特定事件',
+};
+
+const EVENT_PHASE = {
+  新上榜: '刚刚进入视野',
+  加速中: '正处于上升段',
+  高位: '维持在高位',
+  回落: '热度高峰已过',
+  平稳: '走势平稳',
+};
+
+function fmtClock(iso) {
+  try {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return null;
+    return new Intl.DateTimeFormat('zh-CN', {
+      timeZone: 'Asia/Shanghai',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).format(date);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 「起源与详情」第一段:榜单轨迹 —— 全部来自真实快照数据(系列时间、
+ * 在榜时长、峰值排名、跨区分布、增长),加一句明确标注为推断的分类背景。
+ * 不编造事件细节;具体起因引导用户通过搜索入口核实。
+ * @returns {string} 中文段落
+ */
+export function buildOriginNote(trend) {
+  if (!trend || typeof trend !== 'object') return '';
+  const stats = trend.stats || {};
+  const series = Array.isArray(trend.series) ? trend.series : [];
+  const name = String(trend.name || '').trim() || '该话题';
+
+  const bits = [];
+  const firstClock = series.length ? fmtClock(series[0]?.t) : null;
+  // trends24 pages provide 24 hourly snapshots — the observation window.
+  const windowHours = 24;
+  if (firstClock) {
+    bits.push(`在本次 ${windowHours} 小时观察窗口内,最早于 ${firstClock} 进入 X 趋势榜`);
+  } else {
+    bits.push(`出现在本次 ${windowHours} 小时观察窗口的 X 趋势榜上`);
+  }
+  if (stats.durationHours != null) {
+    bits.push(`已持续在榜 ${stats.durationHours} 小时${stats.appearances != null ? `(共出现 ${stats.appearances} 帧)` : ''}`);
+  }
+  if (stats.bestRank != null) {
+    const currentRank = trend.rank != null ? `、当前第 ${trend.rank} 位` : '';
+    bits.push(`最高冲到第 ${stats.bestRank} 位${currentRank}`);
+  }
+  const regionNames = Array.isArray(trend.regionNames) ? trend.regionNames.filter(Boolean) : [];
+  if (regionNames.length > 1) {
+    bits.push(`并在${regionNames.join('、')}等 ${regionNames.length} 个地区同时上榜`);
+  } else if (regionNames.length === 1) {
+    bits.push(`目前出现在${regionNames[0]}榜`);
+  }
+  if (stats.growthPct != null && stats.growthPct !== 0) {
+    const win = growthWindowHours(series);
+    bits.push(win != null ? `讨论量较 ${win} 小时前 ${fmtPct(stats.growthPct)}` : `讨论量较此前 ${fmtPct(stats.growthPct)}`);
+  }
+  const phase = EVENT_PHASE[stats.event];
+  if (phase) bits.push(`该话题${phase}`);
+
+  const hint = CATEGORY_ORIGIN_HINTS[trend.categoryKey];
+  const categoryLine = hint
+    ? `按分类推断,「${trend.category || '该类'}」话题通常源于${hint};这是通用规律,不是该话题的核实事实。`
+    : '该话题暂未命中分类规则;具体起因请通过下方搜索入口核实。';
+
+  return `${name} ${bits.join(',')}。${categoryLine}`;
+}
+
+/**
+ * 起源核实入口:真实数据的三个外部来源链接(不在本页内编造事实)。
+ */
+export function buildOriginLinks(trend) {
+  const name = String(trend?.name || '').trim();
+  if (!name) return [];
+  const enc = encodeURIComponent(name);
+  return [
+    { label: 'X 搜索', url: `https://twitter.com/search?q=${enc}` },
+    { label: 'Google News', url: `https://news.google.com/search?q=${enc}` },
+    { label: 'GetDayTrends 24h', url: `https://getdaytrends.com/trend/${enc}/` },
+    { label: 'Wikipedia 搜索', url: `https://en.wikipedia.org/w/index.php?search=${enc}` },
+  ];
+}
+
 /**
  * 选题包:6 条短帖 + 1 篇长文提纲 + 1 条 55 秒视频脚本。
  * 所有数字来自真实快照统计(mentions/growth/bestRank/duration),

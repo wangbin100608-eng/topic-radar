@@ -7,6 +7,7 @@ Endpoints:
 - `GET /api/dashboard` → dashboard JSON below, cached 300s.
 - `GET /api/dashboard?refresh=1` → bypass cache (single-flight; concurrent refreshes share one promise).
 - `GET /api/source` → optional raw provenance/debug summary (no full HTML).
+- `GET /api/origin?name=<trend name>` → optional per-trend encyclopedic background (Wikipedia), see below.
 
 ## Data sources
 
@@ -21,6 +22,21 @@ Endpoints:
 2. `https://brand24.com/twitter-monitoring/` — extract title, h1, meta description, stats, and confirm presence of monitoring metric names. This is a metric-framework source, not a live mention API. Be explicit in the UI/API: `mode: "metric-framework"`.
 3. `https://getdaytrends.com/` — volume supplement, `mode: "volume-supplement"`. One "Now" page per region (`/`, `/united-states/`, `/united-kingdom/`, `/japan/`, `/india/` — same region ids as trends24), each a ranked table of 50 trends with a 24h tweet-volume string (`16.6K tweets`, `245.3K tweets`); rows without a measured volume have none. Parse with regex; rows without volume stay `null`, never invented. Optional source: failure never affects `ok`.
 4. `https://www.globaltrendradar.com/` — source catalog, `mode: "source-catalog"`. The homepage curates ~82 candidate signal sources (YouTube, TikTok, Reddit, 微博热搜, GitHub Trending, …) grouped into 10 region sections (`h2` = region name, `h3` = tool name, description + tags). Used ONLY to drive the candidate-source directory in the UI; it is not trend data and never contributes numbers.
+
+## Origin lookup (GET /api/origin)
+
+Optional, on-demand, cached server-side (hit 24h, miss 6h, LRU ≤500). Query:
+`name` (required, trimmed, leading `#` stripped, ≤100 chars → else 400).
+
+- Hit: `{ ok: true, found: true, name, source: "wikipedia", host: "en"|"ja"|"zh",
+  title, description|null, extract, url, thumbnail|null, generatedAt }`
+- Miss: 200 with `{ ok: false, found: false, name, reason: "no matching article", generatedAt }`
+- Lookup failure (timeout/outage): 200 with `{ ok: false, reason }` — NOT negatively
+  cached, so a retry can succeed.
+- Host order by name script: kana → `ja`,`en`; han-only → `zh`,`ja`,`en`; else `en`.
+  Per host: REST summary directly (handles redirects), 404 → search API top hit →
+  its summary. Only `*.wikipedia.org` is contacted.
+- Never presented as trend data; the UI attributes every extract to Wikipedia.
 
 ## Response shape
 

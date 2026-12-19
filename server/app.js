@@ -10,6 +10,7 @@ import compression from 'compression';
 import path from 'node:path';
 import { getDashboard } from './lib/dashboard.js';
 import { buildSourceDebug } from './lib/source-debug.js';
+import { fetchTrendOrigin, sanitizeOriginQuery } from './lib/origin.js';
 import { ROOT_DIR } from './lib/config.js';
 
 export function createApp() {
@@ -83,6 +84,29 @@ export function createApp() {
       const data = await getDashboard({ refresh: false });
       res.set('Cache-Control', 'no-store');
       res.json(await buildSourceDebug(data));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Optional, on-demand encyclopedic background for one trend (Wikipedia).
+  // Failure never affects the dashboard; lookups are cached server-side.
+  app.get('/api/origin', async (req, res, next) => {
+    try {
+      const raw = req.query.name;
+      const name = sanitizeOriginQuery(Array.isArray(raw) ? raw[0] : raw);
+      if (!name) {
+        res.status(400).json({ ok: false, error: 'name query required (1..100 chars)' });
+        return;
+      }
+      const origin = await fetchTrendOrigin(name);
+      res.set('Cache-Control', 'no-store');
+      res.json({
+        ok: origin.found === true,
+        name,
+        ...origin,
+        generatedAt: new Date().toISOString(),
+      });
     } catch (error) {
       next(error);
     }

@@ -13,6 +13,8 @@ import {
   getPositioningLine,
   getTimingNote,
   getAngles,
+  buildOriginNote,
+  buildOriginLinks,
   buildPack,
 } from './pack-core.js';
 
@@ -66,6 +68,7 @@ const state = {
   done: normalizeTopicItems(loadArray(LS.done, [])),
   pack: null,
   packTab: 'short',
+  origin: { key: null, status: 'idle', wiki: null, token: 0 },
   refreshing: false,
 };
 
@@ -776,6 +779,9 @@ function renderDetail() {
     <div class="detail__section-label"><span>为什么值得做</span></div>
     <p class="detail__why">${esc(why)}</p>
 
+    <div class="detail__section-label"><span>起源与详情</span><span>榜单轨迹 · 背景资料自动查询</span></div>
+    <div class="detail__origin" id="originBox">${originBoxHtml(trend)}</div>
+
     <div class="detail__stats">
       <div class="detail-stat">
         <span class="detail-stat__value">${esc(mentions)}</span>
@@ -847,6 +853,79 @@ function renderDetail() {
       <button class="btn btn--ghost ${saved ? 'is-saved' : ''}" type="button" id="detailSave" aria-pressed="${saved}">${icon('bookmark', 'icon icon--sm')}<span>${saved ? '已收藏' : '收藏'}</span></button>
     </div>
     <p class="detail__footnote">来源：trends24.in${volumeSource === 'getdaytrends' ? ' · 讨论量由 getdaytrends 补齐（24h 口径）' : ''} · 最近快照 ${esc(latestTime)} · 监测口径：Brand24。情绪与角度为规则化估算，发布前请核对原始语境。 <button class="inline-action ${done ? 'is-done' : ''}" type="button" id="detailDone" aria-pressed="${done}">${done ? '已标记为已做' : '标记为已做'}</button></p>`;
+
+  loadOrigin(trend);
+}
+
+/* --------------------------------------------------------------------------
+   起源与详情:榜单轨迹(本地真实数据) + Wikipedia 背景(有出处才显示)
+   -------------------------------------------------------------------------- */
+
+function wikiStateHtml(origin) {
+  if (origin.status === 'loading') {
+    return `<p class="origin-wiki origin-wiki--pending">正在查询背景资料（Wikipedia）…</p>`;
+  }
+  if (origin.status === 'loaded' && origin.wiki) {
+    const wiki = origin.wiki;
+    const desc = wiki.description ? ` — ${esc(wiki.description)}` : '';
+    return `<p class="origin-wiki">${esc(wiki.extract)}<span class="origin-wiki__src">来源：<a href="${esc(wiki.url || '')}" target="_blank" rel="noreferrer">Wikipedia · ${esc(wiki.title || '')}</a>${desc}</span></p>`;
+  }
+  if (origin.status === 'none') {
+    return `<p class="origin-wiki origin-wiki--miss">Wikipedia 没有匹配的背景资料（hashtags、圈内梗常无词条）；具体起因请通过下方入口核实。</p>`;
+  }
+  if (origin.status === 'error') {
+    return `<p class="origin-wiki origin-wiki--miss">背景资料查询失败（网络原因）；具体起因请通过下方入口核实。</p>`;
+  }
+  return '';
+}
+
+function originBoxHtml(trend) {
+  // Wiki state is per-topic: only use it when it belongs to this exact trend,
+  // otherwise show the pending state (never another topic's background).
+  const origin = state.origin.key === trend.id ? state.origin : { status: 'loading' };
+  return `
+    <p class="origin-note">${esc(buildOriginNote(trend))}</p>
+    ${wikiStateHtml(origin)}
+    <div class="origin-links">${buildOriginLinks(trend)
+      .map((link) => `<a href="${esc(link.url)}" target="_blank" rel="noreferrer">${esc(link.label)}</a>`)
+      .join('')}</div>`;
+}
+
+function renderOriginBox() {
+  const trend = getSelected();
+  const box = document.getElementById('originBox');
+  if (!box || !trend || trend.id !== state.origin.key) return;
+  box.innerHTML = originBoxHtml(trend);
+}
+
+async function loadOrigin(trend) {
+  if (!trend?.name) return;
+  const key = trend.id;
+  if (state.origin.key === key) {
+    // In-flight for this topic → nothing to do; finished → just re-render.
+    if (state.origin.status !== 'loading') renderOriginBox();
+    return;
+  }
+  state.origin = { key, status: 'loading', wiki: null, token: state.origin.token + 1 };
+  renderOriginBox();
+  const token = state.origin.token;
+  try {
+    const res = await fetch(`/api/origin?name=${encodeURIComponent(trend.name)}`, {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    const data = await res.json().catch(() => null);
+    if (state.origin.token !== token || state.origin.key !== key) return;
+    if (res.ok && data?.ok && data?.extract) {
+      state.origin = { ...state.origin, status: 'loaded', wiki: data };
+    } else {
+      state.origin = { ...state.origin, status: 'none', wiki: null };
+    }
+  } catch {
+    if (state.origin.token !== token || state.origin.key !== key) return;
+    state.origin = { ...state.origin, status: 'error', wiki: null };
+  }
+  renderOriginBox();
 }
 
 /* --------------------------------------------------------------------------
