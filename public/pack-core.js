@@ -187,95 +187,91 @@ export function categoryFocus(trend) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 起源与详情                                                                   */
+/* 起源与详情(话题内容层面)                                                      */
 /* -------------------------------------------------------------------------- */
 
 /**
- * 分类背景(推断,不是事实):该类话题通常由什么引发。
- * 措辞用「通常」,并提醒用户通过搜索核实具体起因。
+ * 分类内容语境(推断):这一类话题的内容通常围绕什么展开。
+ * 这是通用规律,不是单条话题的核实事实,措辞必须带推断标注。
  */
 const CATEGORY_ORIGIN_HINTS = {
-  ai: '新模型或工具的发布与更新、实测对比、以及行业新闻的连锁讨论',
-  gaming: '版本更新、赛事与直播热议、或新作发售',
-  music: '新歌或专辑上线、演出与颁奖动态、以及粉丝应援活动',
-  sports: '正在进行的比赛、赛果与争议判罚、转会或伤病消息',
-  film: '新作上线、预告片发布、口碑与奖项讨论',
-  society: '突发新闻、司法或政策进展、以及媒体集中报道',
-  business: '公司公告、财报与产品发布、价格或市场波动',
-  life: '节日与周期性话题(如周末问候)、共鸣型互动或挑战',
-  other: '圈内梗、突发小事或需要结合搜索确认的特定事件',
+  ai: 'AI 模型与工具的发布更新、实测对比、以及围绕它们的行业讨论',
+  gaming: '游戏版本更新与新作发售、赛事与主播热议、玩家社区梗',
+  music: '新歌与专辑上线、演出/颁奖动态、以及粉丝应援活动',
+  sports: '正在进行的比赛与赛果、争议判罚、转会与伤病消息',
+  film: '影视新作上线、预告片与口碑讨论、奖项动态',
+  society: '突发新闻、司法或政策进展、以及媒体的集中报道',
+  business: '公司公告、财报与产品发布、价格与市场波动',
+  life: '节日与周期性问候、共鸣型互动、以及日常分享',
+  other: '圈内梗、突发小事、或需要结合搜索确认的特定事件',
 };
 
 const EVENT_PHASE = {
-  新上榜: '刚刚进入视野',
-  加速中: '正处于上升段',
-  高位: '维持在高位',
-  回落: '热度高峰已过',
-  平稳: '走势平稳',
+  新上榜: '刚刚开始被讨论',
+  加速中: '讨论正在升温',
+  高位: '处于讨论高峰',
+  回落: '讨论高峰已过',
+  平稳: '讨论保持平稳',
 };
 
-function fmtClock(iso) {
-  try {
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return null;
-    return new Intl.DateTimeFormat('zh-CN', {
-      timeZone: 'Asia/Shanghai',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    }).format(date);
-  } catch {
-    return null;
+/**
+ * 名称形态观察:只描述从名称本身可以验证的事实(是否 hashtag、对阵标签
+ * 格式、文字种类),不推断具体事件,因此不构成编造。
+ * @returns {string[]} 观察句列表
+ */
+function nameFormObservations(name) {
+  const out = [];
+  if (/^#/.test(name)) {
+    out.push('是一个话题标签(hashtag),用来聚合同一话题下的讨论');
   }
+  const compact = name.replace(/[^\p{L}\p{N}]/gu, '');
+  if (/^[A-Z]{2,4}v[A-Z]{2,4}$/.test(compact)) {
+    out.push('符合 X 上体育对阵标签的常见格式(两支队伍缩写以 v 相连)');
+  }
+  if (/[\u3040-\u30ff]/.test(name)) {
+    out.push('名称含日语假名,应以日语讨论为主');
+  } else if (/[\u4e00-\u9fff]/.test(name)) {
+    out.push('名称含汉字,可能在中文或日语语境中被讨论');
+  }
+  if (/[\u0600-\u06ff]/.test(name)) {
+    out.push('名称为阿拉伯语');
+  } else if (/[\u0900-\u097f]/.test(name)) {
+    out.push('名称为印地语(天城文)');
+  }
+  if (/[\u{1F1E6}-\u{1F1FF}]/u.test(name)) {
+    out.push('名称带旗帜表情,常见于赛事或跨国活动话题');
+  }
+  return out;
 }
 
 /**
- * 「起源与详情」第一段:榜单轨迹 —— 全部来自真实快照数据(系列时间、
- * 在榜时长、峰值排名、跨区分布、增长),加一句明确标注为推断的分类背景。
- * 不编造事件细节;具体起因引导用户通过搜索入口核实。
+ * 「起源与详情」:话题内容的起源描述 —— 名称形态(可验证) + 分类内容
+ * 语境(推断,标注) + 一句当前榜单背景,全部不编造事件细节。
+ * Wikipedia 词条命中时,前端会把词条内容显示在本段之前,作为主体。
  * @returns {string} 中文段落
  */
 export function buildOriginNote(trend) {
   if (!trend || typeof trend !== 'object') return '';
   const stats = trend.stats || {};
-  const series = Array.isArray(trend.series) ? trend.series : [];
   const name = String(trend.name || '').trim() || '该话题';
+  const quoted = `「${name}」`;
 
   const bits = [];
-  const firstClock = series.length ? fmtClock(series[0]?.t) : null;
-  // trends24 pages provide 24 hourly snapshots — the observation window.
-  const windowHours = 24;
-  if (firstClock) {
-    bits.push(`在本次 ${windowHours} 小时观察窗口内,最早于 ${firstClock} 进入 X 趋势榜`);
+  const form = nameFormObservations(name);
+  if (form.length) bits.push(form.join(';'));
+  const hint = CATEGORY_ORIGIN_HINTS[trend.categoryKey];
+  if (hint) {
+    bits.push(`按分类规则被归入「${trend.category || '该类'}」——这一类话题的内容通常围绕 ${hint}(推断)`);
   } else {
-    bits.push(`出现在本次 ${windowHours} 小时观察窗口的 X 趋势榜上`);
-  }
-  if (stats.durationHours != null) {
-    bits.push(`已持续在榜 ${stats.durationHours} 小时${stats.appearances != null ? `(共出现 ${stats.appearances} 帧)` : ''}`);
-  }
-  if (stats.bestRank != null) {
-    const currentRank = trend.rank != null ? `、当前第 ${trend.rank} 位` : '';
-    bits.push(`最高冲到第 ${stats.bestRank} 位${currentRank}`);
-  }
-  const regionNames = Array.isArray(trend.regionNames) ? trend.regionNames.filter(Boolean) : [];
-  if (regionNames.length > 1) {
-    bits.push(`并在${regionNames.join('、')}等 ${regionNames.length} 个地区同时上榜`);
-  } else if (regionNames.length === 1) {
-    bits.push(`目前出现在${regionNames[0]}榜`);
-  }
-  if (stats.growthPct != null && stats.growthPct !== 0) {
-    const win = growthWindowHours(series);
-    bits.push(win != null ? `讨论量较 ${win} 小时前 ${fmtPct(stats.growthPct)}` : `讨论量较此前 ${fmtPct(stats.growthPct)}`);
+    bits.push('暂未命中分类规则,内容需要结合搜索确认(推断)');
   }
   const phase = EVENT_PHASE[stats.event];
-  if (phase) bits.push(`该话题${phase}`);
+  if (phase) bits.push(`当前${phase}`);
 
-  const hint = CATEGORY_ORIGIN_HINTS[trend.categoryKey];
-  const categoryLine = hint
-    ? `按分类推断,「${trend.category || '该类'}」话题通常源于${hint};这是通用规律,不是该话题的核实事实。`
-    : '该话题暂未命中分类规则;具体起因请通过下方搜索入口核实。';
-
-  return `${name} ${bits.join(',')}。${categoryLine}`;
+  const head = `${quoted}${bits.length ? bits[0] : ''}`;
+  const rest = bits.slice(1).map((b) => `;${b}`);
+  const closing = '。具体起源与详情以下方核实来源为准。';
+  return `${head}${rest.join('')}${closing}`;
 }
 
 /**

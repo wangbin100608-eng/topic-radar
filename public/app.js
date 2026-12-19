@@ -779,7 +779,7 @@ function renderDetail() {
     <div class="detail__section-label"><span>为什么值得做</span></div>
     <p class="detail__why">${esc(why)}</p>
 
-    <div class="detail__section-label"><span>起源与详情</span><span>榜单轨迹 · 背景资料自动查询</span></div>
+    <div class="detail__section-label"><span>起源与详情</span><span>内容起源 · 背景资料自动查询</span></div>
     <div class="detail__origin" id="originBox">${originBoxHtml(trend)}</div>
 
     <div class="detail__stats">
@@ -858,17 +858,18 @@ function renderDetail() {
 }
 
 /* --------------------------------------------------------------------------
-   起源与详情:榜单轨迹(本地真实数据) + Wikipedia 背景(有出处才显示)
+   起源与详情:话题内容起源(名称形态+分类语境,推断标注) + Wikipedia 词条
+   (有出处才显示,命中时作为主体)
    -------------------------------------------------------------------------- */
 
 function wikiStateHtml(origin) {
   if (origin.status === 'loading') {
-    return `<p class="origin-wiki origin-wiki--pending">正在查询背景资料（Wikipedia）…</p>`;
+    return `<p class="origin-wiki origin-wiki--pending">正在查询该话题的百科词条…</p>`;
   }
   if (origin.status === 'loaded' && origin.wiki) {
     const wiki = origin.wiki;
     const desc = wiki.description ? ` — ${esc(wiki.description)}` : '';
-    return `<p class="origin-wiki">${esc(wiki.extract)}<span class="origin-wiki__src">来源：<a href="${esc(wiki.url || '')}" target="_blank" rel="noreferrer">Wikipedia · ${esc(wiki.title || '')}</a>${desc}</span></p>`;
+    return `<p class="origin-wiki"><span class="origin-wiki__lead">内容起源 · ${esc(wiki.title || '')}${desc}</span>${esc(wiki.extract)}<span class="origin-wiki__src">来源：<a href="${esc(wiki.url || '')}" target="_blank" rel="noreferrer">Wikipedia</a></span></p>`;
   }
   if (origin.status === 'none') {
     return `<p class="origin-wiki origin-wiki--miss">Wikipedia 没有匹配的背景资料（hashtags、圈内梗常无词条）；具体起因请通过下方入口核实。</p>`;
@@ -883,9 +884,14 @@ function originBoxHtml(trend) {
   // Wiki state is per-topic: only use it when it belongs to this exact trend,
   // otherwise show the pending state (never another topic's background).
   const origin = state.origin.key === trend.id ? state.origin : { status: 'loading' };
+  const wikiLoaded = origin.status === 'loaded' && origin.wiki;
+  const note = `<p class="origin-note">${esc(buildOriginNote(trend))}</p>`;
+  const wiki = wikiStateHtml(origin);
+  // When the encyclopedia has content for this topic, it IS the origin answer
+  // and leads the section; the note paragraph follows as context.
   return `
-    <p class="origin-note">${esc(buildOriginNote(trend))}</p>
-    ${wikiStateHtml(origin)}
+    ${wikiLoaded ? wiki : note}
+    ${wikiLoaded ? note : wiki}
     <div class="origin-links">${buildOriginLinks(trend)
       .map((link) => `<a href="${esc(link.url)}" target="_blank" rel="noreferrer">${esc(link.label)}</a>`)
       .join('')}</div>`;
