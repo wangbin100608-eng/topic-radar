@@ -17,6 +17,7 @@ const CATEGORY_COPY = {
   music: { subject: '音乐话题', advice: '适合做歌单/现场剪辑' },
   sports: { subject: '体育话题', advice: '适合做赛况/集锦' },
   film: { subject: '影视娱乐话题', advice: '适合做解说/片单' },
+  tech: { subject: '科技话题', advice: '适合做新品解读/行业观察' },
   society: { subject: '社会时事话题', advice: '适合做事实梳理/观点解读' },
   business: { subject: '商业品牌话题', advice: '适合做商业观察/案例分析' },
   life: { subject: '生活节日话题', advice: '适合做轻量互动/生活方式内容' },
@@ -48,6 +49,11 @@ const ANGLE_TEMPLATES = {
     '片单：{name} 相关的 3 部作品，周末就能补',
     '解说：{name} 到底讲了什么，不剧透版',
     '观点：{name} 为什么引发讨论，口碑两极在哪',
+  ],
+  tech: [
+    '实测：{name} 上手体验，值不值得关注/入手',
+    '盘点：{name} 背后的行业格局与竞争关系',
+    '观点：{name} 刷屏，真正该看的是技术还是营销',
   ],
   society: [
     '梳理：{name} 事件时间线，3 分钟看懂来龙去脉',

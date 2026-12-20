@@ -150,6 +150,8 @@ export function categoryPractical(trend) {
       return '别只报比分：① 关键数据 ② 争议判罚 ③ 下一场看点。';
     case 'film':
       return '别只写“好看 / 不好看”：① 一个细节 ② 一个争议点 ③ 值不值得看。';
+    case 'tech':
+      return '别只转发参数：① 它解决什么问题 ② 比现有方案强在哪 ③ 值不值得升级或入手。';
     case 'music':
       return '别只夸“好听”：① 哪一句最抓人 ② 为什么出圈 ③ 适合谁听。';
     case 'gaming':
@@ -173,6 +175,8 @@ export function categoryFocus(trend) {
       return '把数据和争议点讲清楚';
     case 'film':
       return '给出你自己的判断';
+    case 'tech':
+      return '讲清楚它对普通用户意味着什么';
     case 'music':
       return '讲清楚它为什么打动人';
     case 'gaming':
@@ -200,6 +204,7 @@ const CATEGORY_ORIGIN_HINTS = {
   music: '新歌与专辑上线、演出/颁奖动态、以及粉丝应援活动',
   sports: '正在进行的比赛与赛果、争议判罚、转会与伤病消息',
   film: '影视新作上线、预告片与口碑讨论、奖项动态',
+  tech: '新品发布与升级、行业发布会、芯片与供应链动态、以及数码圈的评测讨论',
   society: '突发新闻、司法或政策进展、以及媒体的集中报道',
   business: '公司公告、财报与产品发布、价格与市场波动',
   life: '节日与周期性问候、共鸣型互动、以及日常分享',

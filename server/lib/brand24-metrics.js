@@ -62,7 +62,7 @@ export const BRAND24_METRICS = [
     zh: '主题分析',
     definition: '识别讨论围绕哪些主题与关键词展开。',
     usedHere: true,
-    how: '按中英日关键词规则把趋势归入 AI 科技/游戏/音乐等 9 类主题。',
+    how: '按中英日关键词规则把趋势归入 AI 科技/科技/游戏/音乐等 10 类主题。',
   },
   {
     id: 'hot_hours',

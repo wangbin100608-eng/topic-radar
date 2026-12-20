@@ -108,3 +108,23 @@ test('sentiment lexicon returns positive / negative / neutral deterministically'
   // "window" must not match the negative/positive word "win".
   assert.equal(detectSentiment('window'), 'neutral');
 });
+
+test('tech category: consumer tech, chips, space and JA gadgets; ai/gaming keep priority', () => {
+  // Tech hits across scripts.
+  for (const name of ['iPhone 18 Pro', 'TSMC chip', 'Samsung Galaxy S26', 'SpaceX rocket', 'Nvidia earnings', '5G coverage', '芯片价格', '小米发布会', 'スマホ新作', 'テクノロジー', '半導体']) {
+    assert.equal(categorize(name).categoryKey, 'tech', `${name} → tech`);
+  }
+  assert.equal(categorize('iPhone 18 Pro').category, CATEGORY_LABELS.tech);
+  // AI keywords keep priority over tech.
+  assert.equal(categorize('Galaxy AI 機能').categoryKey, 'ai');
+  assert.equal(categorize('ChatGPT app').categoryKey, 'ai');
+  // Entertainment keeps priority over tech (アプリ must not steal gaming).
+  assert.equal(categorize('ゲームアプリ').categoryKey, 'gaming');
+  // easyFit: tech is commentary-friendly (category-first, like ai/business —
+  // hashtag forms included).
+  assert.equal(isEasyFit('iPhone 18 Pro', 'tech', null), true);
+  assert.equal(isEasyFit('#GalaxyS26', 'tech', '#GalaxyS26'), true);
+  // videoFit stays keyword-driven for tech (not category-based).
+  assert.equal(isVideoFit('iPhone 18 Pro', 'tech'), false);
+  assert.equal(isVideoFit('iPhone 18 Pro trailer', 'tech'), true);
+});

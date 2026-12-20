@@ -1,7 +1,12 @@
 /**
  * Deterministic classification helpers derived from trend text only.
- * Priority order (contract): ai → gaming → music → sports → film → society →
- * business → life → other.
+ * Priority order (contract): ai → gaming → music → sports → film → tech →
+ * society → business → life → other.
+ *
+ * `tech` (科技) covers non-AI technology: consumer electronics, phones,
+ * chips/semiconductors, space, gadgets, software. Entertainment categories
+ * keep priority over tech so a ゲームアプリ stays gaming; AI keywords keep
+ * priority over tech so a Galaxy AI launch stays ai.
  */
 
 export const CATEGORY_LABELS = {
@@ -10,6 +15,7 @@ export const CATEGORY_LABELS = {
   music: '音乐',
   sports: '体育',
   film: '影视娱乐',
+  tech: '科技',
   society: '社会时事',
   business: '商业品牌',
   life: '生活节日',
@@ -22,6 +28,7 @@ export const CATEGORY_ORDER = [
   'music',
   'sports',
   'film',
+  'tech',
   'society',
   'business',
   'life',
@@ -51,6 +58,11 @@ const RULES = {
     /letterboxd|primevideo|prime video|ドゥームズデイ|watched/,
     /(?<!st)ep\s*\d+/,
     /映画|ドラマ|アニメ|主演|監督|配信|シーズン|最終回|第\d+話|声優|劇場版|主題歌|予告|电影|电视剧|动画|预告|票房|影视/,
+  ],
+  tech: [
+    /\b(iphone|ipad|ios|ipados|macos|macbook|imac|airpods|visionpro|android|windows|samsung|galaxy|huawei|xiaomi|oneplus|oppo|vivo|pixel|smartphone|handset|laptop|headphones?|earbuds|charger|chip|chips|semiconductor|tsmc|intel|amd|qualcomm|mediatek|nvidia|asus|lenovo|spacex|rocket|rockets|nasa|satellite|telescope|drone|drones|robot|robots|gadget|gadgets|software|hardware|internet|browser|bluetooth|wifi|5g|6g|app|apps|tech|technology)\b/,
+    /科技|芯片|半导体|手机|智能手机|电脑|笔记本电脑|平板|数码|发布会|互联网|卫星|火箭|航天|无人机|机器人|华为|小米|5G|6G/,
+    /スマホ|スマートフォン|携帯|ガジェット|半導体|テクノロジー|アプリ|ソフトウェア|ハードウェア|ロケット|人工衛星|ドローン|ロボット|家電|ノートPC/,
   ],
   society: [
     /\b(epstein|trump|house of lords|lords|commons|senate|congress|parliament|labour|labor|burnham|noncetax|luigi mangione|richard allen|politics|political|government|election|elections|president|prime minister|minister|police|arrest|arrested|court|trial|verdict|scandal|protest|strike|war|military|governor|mayor|senator|congressman|immigration|migrant|refugee|budget|policy|tax|debate|news|bbc|hol|deployed|m[0-9]\.[0-9])\b/,
@@ -113,7 +125,7 @@ export function isVideoFit(name, categoryKey) {
  * - gaming / sports / film are treated as video-first, not "easy" text topics.
  */
 export function isEasyFit(name, categoryKey, hashtag) {
-  if (['ai', 'society', 'business', 'life'].includes(categoryKey)) return true;
+  if (['ai', 'tech', 'society', 'business', 'life'].includes(categoryKey)) return true;
 
   const raw = String(name ?? '').trim();
   if (!raw || raw.startsWith('#') || hashtag) return false;

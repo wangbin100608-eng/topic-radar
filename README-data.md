@@ -259,7 +259,9 @@ outside `node_modules`; cross-platform, no shell glob):
 
 - parser: 24 snapshots per fixture, 50 items in the newest snapshot, ranks,
   ISO links, blank count → null, entity decoding, garbage HTML tolerance;
-- categories: all contract known hits, videoFit/easyFit, sentiment;
+- categories: all contract known hits, tech category (consumer tech/chips/
+  space/JA gadgets with ai+entertainment priority), videoFit/easyFit,
+  sentiment;
 - brand24: title/h1/description, 5 stats, 12 metrics + exact `usedHere` flags,
   feature names, metric presence (12/12);
 - boards: global dedupe (202 fixture union), four regional boards, sorted
