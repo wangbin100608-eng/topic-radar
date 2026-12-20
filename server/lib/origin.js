@@ -6,10 +6,15 @@
  * ok:false and never affect the dashboard. Results are cached server-side
  * (success 24h, miss 6h) so repeated selections don't refetch.
  *
- * Strategy per host: try the REST summary endpoint directly (handles
- * redirects), and on 404 fall back to the search API, then fetch the summary
- * of the top hit. Host order follows the name's script (kana → ja, han →
- * zh, otherwise en). Only *.wikipedia.org hosts are ever contacted.
+ * Strategy: find the article on the script-appropriate host (kana → ja, han
+ * → zh/ja/en, latin → en) via the REST summary endpoint (handles redirects)
+ * with a search-API fallback. Chinese-first content: any non-zh hit is then
+ * upgraded through the article's zh langlink — when a Chinese version of the
+ * article exists, the zh summary is returned as the content
+ * (contentLang: "zh", originalUrl kept); otherwise the original-language
+ * extract is returned with contentLang set, so the UI can frame it in
+ * Chinese ("暂无中文版本,以下为原文"). We never machine-translate or invent
+ * content. Only *.wikipedia.org hosts are ever contacted.
  */
 
 const ORIGIN_UA =
@@ -105,6 +110,14 @@ function searchUrl(host, query) {
   );
 }
 
+/** zh langlink of an article, to upgrade the content to Chinese. */
+function langlinkUrl(host, title) {
+  return (
+    `https://${host}.wikipedia.org/w/api.php?action=query&prop=langlinks&lllang=zh` +
+    `&format=json&formatversion=2&titles=${encodeURIComponent(title)}`
+  );
+}
+
 function summarize(host, payload) {
   return {
     found: Boolean(payload?.extract),
@@ -137,12 +150,46 @@ async function lookupHost(host, query, options) {
 }
 
 /**
+ * Upgrade a non-zh hit to Chinese content: follow the article's zh langlink
+ * and fetch the zh summary. Any failure keeps the original result — the
+ * upgrade is best-effort and must never break the lookup.
+ */
+async function upgradeToZh(result, options) {
+  if (!result?.found || result.host === 'zh') return { ...result, contentLang: result.host };
+  try {
+    const langlink = await getJson(langlinkUrl(result.host, result.title), options);
+    const page = Array.isArray(langlink?.query?.pages) ? langlink.query.pages[0] : null;
+    const zhTitle = page?.langlinks?.[0]?.title;
+    if (!zhTitle) return { ...result, contentLang: result.host };
+    const zhSummary = await getJson(summaryUrl('zh', zhTitle), options);
+    const zhResult = summarize('zh', zhSummary);
+    if (zhResult.found) {
+      return {
+        ...zhResult,
+        contentLang: 'zh',
+        originalHost: result.host,
+        originalTitle: result.title,
+        originalUrl: result.url,
+      };
+    }
+    return { ...result, contentLang: result.host };
+  } catch {
+    return { ...result, contentLang: result.host };
+  }
+}
+
+/**
  * Look up encyclopedic background for a sanitized trend name.
  * @param {string} rawName
  * @param {{ timeoutMs?: number, fetchImpl?: Function }} [options]
- * @returns {Promise<{found:boolean, host?:string, title?:string, description?:string|null,
- *   extract?:string|null, url?:string|null, thumbnail?:string|null, source?:string,
+ * @returns {Promise<{found:boolean, host?:string, contentLang?:string,
+ *   title?:string, description?:string|null, extract?:string|null,
+ *   url?:string|null, thumbnail?:string|null, source?:string,
+ *   originalHost?:string, originalTitle?:string, originalUrl?:string,
  *   reason?:string}>}
+ *   `contentLang` is "zh" when the extract is Chinese (either a zh hit or a
+ *   successful zh-langlink upgrade); otherwise the original article language.
+ *   `original*` fields are present only when a zh upgrade happened.
  */
 export async function fetchTrendOrigin(rawName, options = {}) {
   const query = sanitizeOriginQuery(rawName);
@@ -157,8 +204,10 @@ export async function fetchTrendOrigin(rawName, options = {}) {
     for (const host of wikiHostsFor(query)) {
       const result = await lookupHost(host, query, options);
       if (result.found) {
-        cacheSet(query, result);
-        return result;
+        // Chinese-first: upgrade non-zh content through the zh langlink.
+        const upgraded = await upgradeToZh(result, options);
+        cacheSet(query, upgraded);
+        return upgraded;
       }
       lastResult = result;
     }

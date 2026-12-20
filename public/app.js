@@ -862,14 +862,23 @@ function renderDetail() {
    (有出处才显示,命中时作为主体)
    -------------------------------------------------------------------------- */
 
+const WIKI_LANG_NAMES = { zh: '中文', en: '英文', ja: '日文' };
+
 function wikiStateHtml(origin) {
   if (origin.status === 'loading') {
     return `<p class="origin-wiki origin-wiki--pending">正在查询该话题的百科词条…</p>`;
   }
   if (origin.status === 'loaded' && origin.wiki) {
     const wiki = origin.wiki;
-    const desc = wiki.description ? ` — ${esc(wiki.description)}` : '';
-    return `<p class="origin-wiki"><span class="origin-wiki__lead">内容起源 · ${esc(wiki.title || '')}${desc}</span>${esc(wiki.extract)}<span class="origin-wiki__src">来源：<a href="${esc(wiki.url || '')}" target="_blank" rel="noreferrer">Wikipedia</a></span></p>`;
+    const isZh = wiki.contentLang === 'zh' || wiki.host === 'zh';
+    const langName = WIKI_LANG_NAMES[wiki.contentLang || wiki.host] || '外文';
+    // 中文词条（直接命中或语言链接升级）：词条内容即起源主体。
+    if (isZh) {
+      const desc = wiki.description ? ` — ${esc(wiki.description)}` : '';
+      return `<p class="origin-wiki"><span class="origin-wiki__lead">内容起源 · ${esc(wiki.title || '')}${desc}</span>${esc(wiki.extract)}<span class="origin-wiki__src">来源：<a href="${esc(wiki.url || '')}" target="_blank" rel="noreferrer">Wikipedia</a></span></p>`;
+    }
+    // 暂无中文版本：中文框架说明 + 原文摘要（不机翻、不编造）。
+    return `<p class="origin-wiki"><span class="origin-wiki__lead">内容起源（${langName}维基暂无中文版本，以下为原文摘要）</span>${esc(wiki.extract)}<span class="origin-wiki__src">来源：<a href="${esc(wiki.url || '')}" target="_blank" rel="noreferrer">${langName} Wikipedia · ${esc(wiki.title || '')}</a></span></p>`;
   }
   if (origin.status === 'none') {
     return `<p class="origin-wiki origin-wiki--miss">Wikipedia 没有匹配的背景资料（hashtags、圈内梗常无词条）；具体起因请通过下方入口核实。</p>`;

@@ -29,7 +29,13 @@ Optional, on-demand, cached server-side (hit 24h, miss 6h, LRU ≤500). Query:
 `name` (required, trimmed, leading `#` stripped, ≤100 chars → else 400).
 
 - Hit: `{ ok: true, found: true, name, source: "wikipedia", host: "en"|"ja"|"zh",
-  title, description|null, extract, url, thumbnail|null, generatedAt }`
+  contentLang: "zh"|<original>, title, description|null, extract, url,
+  thumbnail|null, originalHost?|originalTitle?|originalUrl?, generatedAt }`.
+  Chinese-first content: a non-zh hit is upgraded through the article's zh
+  langlink — when a Chinese version of the article exists, the zh summary is
+  returned (`contentLang: "zh"`, `original*` fields keep the source-article
+  provenance); otherwise the original-language extract is returned with
+  `contentLang` set so the UI frames it in Chinese. No machine translation.
 - Miss: 200 with `{ ok: false, found: false, name, reason: "no matching article", generatedAt }`
 - Lookup failure (timeout/outage): 200 with `{ ok: false, reason }` — NOT negatively
   cached, so a retry can succeed.

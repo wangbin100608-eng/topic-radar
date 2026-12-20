@@ -131,11 +131,16 @@ selected topic:
    string itself) + a category content context sentence explicitly labeled
    推断 + the current event phase. No trajectory dump (the stat grid and
    chart already show that) and no invented event details.
-2. **Wikipedia 词条** — optional `GET /api/origin?name=...` lookup
-   (`server/lib/origin.js`): Wikipedia REST summary with search fallback,
-   host chosen by name script (kana→ja, han→zh/ja/en, latin→en). When it
-   hits, the extract LEADS the section as the content origin with a source
-   link. Server-side cache: 24h hits / 6h misses / LRU 500; transient
+2. **Wikipedia 词条（中文优先）** — optional `GET /api/origin?name=...`
+   lookup (`server/lib/origin.js`): Wikipedia REST summary with search
+   fallback, host chosen by name script (kana→ja, han→zh/ja/en, latin→en).
+   Any non-zh hit is then upgraded through the article's zh langlink: when a
+   Chinese version exists, the zh summary is the returned content
+   (`contentLang: "zh"`, `original*` provenance kept); when not, the
+   original-language extract comes back with `contentLang` set and the UI
+   frames it in Chinese (「暂无中文版本,以下为原文摘要」). No machine
+   translation, no invention. The extract LEADS the section as the content
+   origin. Server-side cache: 24h hits / 6h misses / LRU 500; transient
    failures are not negatively cached. The endpoint never affects dashboard
    responses.
 
