@@ -16,7 +16,7 @@ import {
   buildOriginNote,
   buildOriginLinks,
   buildPack,
-} from './pack-core.js?v=8';
+} from './pack-core.js?v=10';
 
 const LS = {
   tags: 'topic-radar:tags:v1',
@@ -29,6 +29,7 @@ const DEFAULT_TAGS = ['AI 工具实测', 'Agent 搭建', '出海', '开源'];
 const DEFAULT_ACCOUNTS = ['@Lonely_MH', '@Khazix0918', '@MiniBuilds'];
 const FILTERS = [
   { id: 'all', label: '全部' },
+  { id: 'tech', label: '科技' },
   { id: 'match', label: '贴合定位' },
   { id: 'rising', label: '还在涨' },
   { id: 'video', label: '适合视频' },
@@ -42,6 +43,7 @@ const CATEGORY_COLORS = {
   music: '#8a6b2f',
   sports: '#2f7454',
   film: '#a45a7a',
+  tech: '#2f4a7d',
   society: '#486b84',
   business: '#6a5a9a',
   life: '#b07a3a',
@@ -296,6 +298,9 @@ function getFiltered() {
         .slice()
         .sort((a, b) => matchScore(b, state.tags) - matchScore(a, state.tags) || (b.heat ?? 0) - (a.heat ?? 0) || (a.rank ?? 999) - (b.rank ?? 999));
     }
+    case 'tech':
+      // 科技板块：AI 科技 + 科技（数码/芯片/手机/航天等非 AI 科技）。
+      return list.filter((t) => t.categoryKey === 'ai' || t.categoryKey === 'tech');
     case 'rising':
       return list.filter((t) => t.rising);
     case 'video':
@@ -326,6 +331,7 @@ function filterCounts() {
   const list = getBoard().trends || [];
   return {
     all: list.length,
+    tech: list.filter((t) => t.categoryKey === 'ai' || t.categoryKey === 'tech').length,
     match: state.tags.length ? list.filter((t) => matchPositioning(t, state.tags).length > 0).length : list.length,
     rising: list.filter((t) => t.rising).length,
     video: list.filter((t) => t.videoFit).length,
