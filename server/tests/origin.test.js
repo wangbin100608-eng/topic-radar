@@ -3,8 +3,9 @@
  *
  * The mock fetch intercepts only wikipedia.org URLs; the test client's calls
  * to the local server pass through to the real fetch. Covers: direct summary
- * hit, hashtag strip + search fallback, ja-host script ordering, negative
- * caching, transient failure, and request validation.
+ * hit, hashtag strip + search fallback, zh langlink upgrade (Chinese-first
+ * content), host ordering by script, negative caching, transient failure,
+ * and request validation.
  */
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,6 +27,7 @@ const originalFetch = globalThis.fetch;
 let wikiCalls = [];
 let summaryResponses = new Map(); // key: `${host}|${title}` → payload|status
 let searchResponses = new Map(); // key: `${host}|${query}` → { title } | null
+let langlinkResponses = new Map(); // key: `${host}|${title}` → zh title | null
 let failWiki = false;
 
 function mockResponse(status, body) {
@@ -58,6 +60,13 @@ globalThis.fetch = async (url) => {
     if (!topTitle) return mockResponse(200, { query: { search: [] } });
     return mockResponse(200, { query: { search: [{ title: topTitle }] } });
   }
+  const langlinkMatch = /https:\/\/([a-z]+)\.wikipedia\.org\/w\/api\.php.*&titles=(.+)$/.exec(href);
+  if (langlinkMatch) {
+    const key = `${langlinkMatch[1]}|${decodeURIComponent(langlinkMatch[2])}`;
+    const zhTitle = langlinkResponses.get(key);
+    if (!zhTitle) return mockResponse(200, { query: { pages: [{ title: key.split('|')[1] }] } });
+    return mockResponse(200, { query: { pages: [{ title: key.split('|')[1], langlinks: [{ lang: 'zh', title: zhTitle }] }] } });
+  }
   return mockResponse(404, {});
 };
 
@@ -77,6 +86,7 @@ function reset() {
   wikiCalls = [];
   summaryResponses = new Map();
   searchResponses = new Map();
+  langlinkResponses = new Map();
   failWiki = false;
 }
 
@@ -117,6 +127,9 @@ test('direct summary hit returns sourced background and caches it', async () => 
   assert.equal(body.title, 'Richard Allen');
   assert.equal(body.extract, 'Richard Allen is a suspect in a widely reported case.');
   assert.equal(body.url, 'https://en.wikipedia.org/wiki/Richard_Allen');
+  // No zh langlink configured in the mock → original language content.
+  assert.equal(body.contentLang, 'en');
+  assert.equal(body.originalUrl, undefined);
   assert.ok(body.generatedAt);
 
   // Cached: the second request performs zero wiki fetches.
@@ -141,8 +154,8 @@ test('hashtags are stripped; 404 falls back to search then summary', async () =>
   assert.equal(body.ok, true);
   assert.equal(body.title, 'Newcastle United F.C.');
   assert.ok(body.extract.includes('Newcastle United'));
-  // First call: direct summary 404 → search → summary.
-  assert.equal(wikiCalls.filter((u) => u.includes('/w/api.php')).length, 1);
+  // Flow: direct summary 404 → search → summary → best-effort zh langlink.
+  assert.equal(wikiCalls.filter((u) => u.includes('list=search')).length, 1);
 });
 
 test('kanji-only names reach the ja host after zh misses', async () => {
@@ -202,4 +215,77 @@ test('missing or oversized name returns 400 JSON', async () => {
 
   const res2 = await fetch(`${base}/api/origin?name=${encodeURIComponent('#')}`);
   assert.equal(res2.status, 400);
+});
+
+test('non-zh hit upgrades to Chinese content via the zh langlink', async () => {
+  reset();
+  summaryResponses.set('en|Newcastle', {
+    title: 'Newcastle',
+    extract: 'Newcastle is a city in north east England.',
+    content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Newcastle' } },
+  });
+  langlinkResponses.set('en|Newcastle', '纽卡斯尔');
+  summaryResponses.set('zh|纽卡斯尔', {
+    title: '纽卡斯尔',
+    description: '英格兰城市',
+    extract: '纽卡斯尔是英格兰东北部的一座城市。',
+    content_urls: { desktop: { page: 'https://zh.wikipedia.org/wiki/纽卡斯尔' } },
+  });
+
+  const res = await fetch(`${base}/api/origin?name=${encodeURIComponent('Newcastle')}`);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  // Chinese content wins: the zh summary IS the origin content.
+  assert.equal(body.contentLang, 'zh');
+  assert.equal(body.host, 'zh');
+  assert.equal(body.title, '纽卡斯尔');
+  assert.equal(body.extract, '纽卡斯尔是英格兰东北部的一座城市。');
+  assert.equal(body.description, '英格兰城市');
+  assert.equal(body.url, 'https://zh.wikipedia.org/wiki/纽卡斯尔');
+  // Provenance of the original article is kept.
+  assert.equal(body.originalHost, 'en');
+  assert.equal(body.originalTitle, 'Newcastle');
+  assert.equal(body.originalUrl, 'https://en.wikipedia.org/wiki/Newcastle');
+  // Calls: en summary + langlink + zh summary.
+  assert.equal(wikiCalls.filter((u) => u.includes('prop=langlinks')).length, 1);
+  assert.ok(wikiCalls.some((u) => u.startsWith('https://zh.wikipedia.org/api/rest_v1/')));
+});
+
+test('langlink present but zh summary missing keeps original content', async () => {
+  reset();
+  summaryResponses.set('en|Solo Topic', {
+    title: 'Solo Topic',
+    extract: 'Original English extract.',
+    content_urls: { desktop: { page: 'https://en.wikipedia.org/wiki/Solo_Topic' } },
+  });
+  langlinkResponses.set('en|Solo Topic', '独有词条'); // zh summary NOT configured → 404
+
+  const res = await fetch(`${base}/api/origin?name=${encodeURIComponent('Solo Topic')}`);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.contentLang, 'en');
+  assert.equal(body.extract, 'Original English extract.');
+  assert.equal(body.originalUrl, undefined);
+});
+
+test('japanese hit with zh langlink returns Chinese content', async () => {
+  reset();
+  summaryResponses.set('ja|日本話題', {
+    title: '日本話題',
+    extract: '日本語の説明文です。',
+    content_urls: { desktop: { page: 'https://ja.wikipedia.org/wiki/日本話題' } },
+  });
+  langlinkResponses.set('ja|日本話題', '日本话题');
+  summaryResponses.set('zh|日本话题', {
+    title: '日本话题',
+    extract: '这是中文维基的说明文字。',
+    content_urls: { desktop: { page: 'https://zh.wikipedia.org/wiki/日本话题' } },
+  });
+
+  const res = await fetch(`${base}/api/origin?name=${encodeURIComponent('日本話題')}`);
+  const body = await res.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.contentLang, 'zh');
+  assert.equal(body.extract, '这是中文维基的说明文字。');
+  assert.equal(body.originalHost, 'ja');
 });
